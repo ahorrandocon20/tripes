@@ -29,7 +29,7 @@ from tripes.geo import (
     resolve_airports,
     resolve_place,
 )
-from tripes.models import AirLeg, GroundLeg
+from tripes.models import AirLeg, GroundLeg, Option
 from tripes.renfe import GroundError, search_ground
 
 
@@ -220,6 +220,29 @@ def _search_leg(
         flights_c,
         margin_minutes,
     )
+    # --- solo tren: el tren directo al destino, sin avión ----------------------
+    direct_trains = _ground_search(
+        from_city, to_city, travel_date, no_cache, ground_unavailable
+    )
+    if direct_trains:
+        cheapest_train = min(direct_trains, key=lambda g: g.price_eur)
+        options.append(
+            Option(
+                total_eur=cheapest_train.price_eur,
+                pattern="ground_only",
+                ground=cheapest_train,
+                transfer_minutes=None,
+                transfer_cost_eur=None,
+                air=None,
+                ground2=None,
+                transfer2_minutes=None,
+                transfer2_cost_eur=None,
+                gap_minutes=None,
+                gap2_minutes=None,
+            )
+        )
+        _log(f"{tag}tren directo: {cheapest_train.price_eur}€")
+
     options.sort(
         key=lambda option: (
             option.total_eur,

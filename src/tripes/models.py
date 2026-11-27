@@ -98,14 +98,14 @@ class AirLeg:
 
 @dataclass(frozen=True)
 class Option:
-    """Una forma de llegar: directo, tren+vuelo, vuelo+tren o tren+vuelo+tren."""
+    """Una forma de llegar: directo, tren, tren+vuelo, vuelo+tren o tren+vuelo+tren."""
 
     total_eur: float
-    pattern: str  # "direct" | "ground_air" | "air_ground" | "ground_air_ground"
+    pattern: str  # "direct" | "ground_only" | "ground_air" | "air_ground" | "ground_air_ground"
     ground: GroundLeg | None
     transfer_minutes: int | None
     transfer_cost_eur: float | None
-    air: AirLeg
+    air: AirLeg | None = None
     ground2: GroundLeg | None = None
     transfer2_minutes: int | None = None
     transfer2_cost_eur: float | None = None
@@ -121,7 +121,7 @@ class Option:
             if self.ground is None
             else {"minutes": self.transfer_minutes, "cost_eur": self.transfer_cost_eur},
             "gap_minutes": self.gap_minutes,
-            "air": self.air.to_dict(),
+            "air": self.air.to_dict() if self.air else None,
             "ground2": self.ground2.to_dict() if self.ground2 else None,
             "transfer2": None
             if self.ground2 is None

@@ -368,8 +368,37 @@ def test_triple_rechaza_mas_de_24_horas_hasta_el_segundo_tren():
     assert opciones == []
 
 
-# --- ida + vuelta: emparejado de patas independientes -----------------------
+# --- solo tren: el tren directo compite sin avión ----------------------------
 
+def test_ground_only_option_has_no_flight():
+    """El patrón ground_only se crea en core.py, no en combine; aquí
+    verificamos que Option lo representa sin reventar to_dict."""
+    opt = Option(
+        total_eur=44.45,
+        pattern="ground_only",
+        ground=GroundLeg(
+            from_city="Alicante",
+            to_city="Madrid",
+            service="05063",
+            departure=datetime(2026, 12, 21, 5, 50, tzinfo=TZ),
+            arrival=datetime(2026, 12, 21, 8, 23, tzinfo=TZ),
+            duration_minutes=153,
+            changes=0,
+            price_eur=44.45,
+            shop_url="https://renfe.example",
+        ),
+        transfer_minutes=None,
+        transfer_cost_eur=None,
+        air=None,
+    )
+    d = opt.to_dict()
+    assert d["pattern"] == "ground_only"
+    assert d["air"] is None
+    assert d["ground"]["from_city"] == "Alicante"
+    assert d["total_eur"] == 44.45
+
+
+# --- ida + vuelta: emparejado de patas independientes -----------------------
 
 def _direct(price, dep_hour=12):
     departure = datetime(2026, 12, 30, dep_hour, 0, tzinfo=TZ)

@@ -104,7 +104,7 @@ def _urls_of(opt: dict) -> list[str]:
     urls = []
     if opt["ground"] and opt["ground"]["shop_url"]:
         urls.append(opt["ground"]["shop_url"])
-    if opt["air"]["booking_url"]:
+    if opt.get("air") and opt["air"]["booking_url"]:
         urls.append(opt["air"]["booking_url"])
     if opt.get("ground2") and opt["ground2"]["shop_url"]:
         urls.append(opt["ground2"]["shop_url"])
@@ -150,8 +150,8 @@ def _link_line(label: str, url: str) -> Text:
 
 def _option_lines(opt: dict, links: bool = False) -> list[Text]:
     """Las líneas de una opción con su estilo; el llamador las mete en el Panel."""
-    air = opt["air"]
-    if opt["ground"] is None:
+    air = opt.get("air")
+    if opt["ground"] is None and opt.get("air"):
         lines = [
             _leg_line(
                 f"vuelo {air['airline']} {air['origin_iata']}→{air['dest_iata']}"
@@ -160,6 +160,16 @@ def _option_lines(opt: dict, links: bool = False) -> list[Text]:
             )
         ]
         lines[0].append(" · sin tren", "dim")
+    elif opt["pattern"] == "ground_only":
+        ground = opt["ground"]
+        lines = [
+            _leg_line(
+                f"tren {ground['from_city']}→{ground['to_city']} {ground['service']}"
+                f" {_hm(ground['departure'])}→{_hm(ground['arrival'])} · ",
+                ground["price_eur"],
+            )
+        ]
+        lines[0].append(" · sin avión", "dim")
     elif opt["pattern"] == "ground_air":
         ground = opt["ground"]
         transfer = opt["transfer"]
@@ -236,17 +246,21 @@ def _option_lines(opt: dict, links: bool = False) -> list[Text]:
                 ground2["price_eur"],
             ),
         ]
-    if air["self_transfer"]:
+    if air and air["self_transfer"]:
         lines.append(Text("aviso: self-transfer (billetes separados)", "yellow"))
     if links:
         if opt["ground"]:
             lines.append(_link_line("comprar tren: ", opt["ground"]["shop_url"]))
-        if air["booking_url"]:
+        if air and air["booking_url"]:
             lines.append(_link_line("comprar vuelo: ", air["booking_url"]))
+        if opt.get("ground2") and opt["ground2"]["shop_url"]:
+            lines.append(_link_line("comprar tren 2: ", opt["ground2"]["shop_url"]))
     return lines
 
 
 def _kind(opt: dict) -> str:
+    if opt["pattern"] == "ground_only":
+        return "solo tren"
     if opt["ground"] is None:
         return "sin tren"
     if opt["pattern"] == "ground_air":
