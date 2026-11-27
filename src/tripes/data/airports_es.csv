@@ -1,0 +1,43 @@
+iata,city,lat,lon,renfe_city,transfer_minutes,transfer_cost_eur
+ABC,Albacete,38.9484,-1.8648,Albacete,30,5
+LCG,A Coruña,43.3018,-8.3773,A Coruña,50,5
+ALC,Alicante,38.2824,-0.5582,Alicante,40,5
+LEI,Almería,36.8442,-2.3137,Almería,40,5
+OVD,Oviedo,43.5636,-6.0349,Oviedo,75,8
+BJZ,Badajoz,38.9513,-6.8179,Badajoz,30,5
+BCN,Barcelona,41.2971,2.0785,Barcelona,40,3
+BIO,Bilbao,43.3011,-2.9126,Bilbao,35,5
+RGS,Burgos,42.3542,-3.6218,Burgos,30,5
+CDT,Castellón,40.2139,0.0733,Castelló de la Plana,60,10
+ODB,Córdoba,37.8423,-4.8468,Córdoba,30,4
+GRO,Girona,41.9014,2.7601,Girona,40,6
+GRX,Granada,37.1888,-3.7796,Granada,50,3
+EAS,San Sebastián,43.3562,-1.7906,San Sebastián,45,5
+XRY,Jerez de la Frontera,36.7444,-6.0602,Jerez de la Frontera,25,5
+LEN,León,42.5812,-5.6512,León,30,6
+RJL,Logroño,42.4554,-2.3183,Logroño,45,8
+MAD,Madrid,40.4719,-3.5626,Madrid,40,3
+AGP,Málaga,36.6749,-4.4991,Málaga,30,3
+MLN,Melilla,35.2628,-2.9585,,60,10
+RMU,Murcia,37.7984,-1.1080,Murcia,60,5
+PNA,Pamplona,42.7706,-1.6464,Pamplona,30,8
+REU,Reus,41.1471,1.1668,Reus,30,6
+SDR,Santander,43.4271,-3.8201,Santander,30,3
+SCQ,Santiago de Compostela,42.9016,-8.4147,Santiago de Compostela,45,5
+SLM,Salamanca,40.9512,-5.4977,Salamanca,35,8
+SVQ,Sevilla,37.3883,-5.8977,Sevilla,40,6
+VIL,Valladolid,41.7032,-4.8513,Valladolid,45,5
+VLC,Valencia,39.4893,-0.4816,Valencia,40,5
+VGO,Vigo,42.2321,-8.6265,Vigo,40,5
+ZAZ,Zaragoza,41.6665,-1.0411,Zaragoza,50,5
+TFN,Tenerife,28.4827,-16.3415,,40,5
+TFS,Tenerife,28.0445,-16.5725,,40,5
+IBZ,Ibiza,38.8729,1.3731,,45,10
+MAH,Menorca,39.8638,4.2183,,45,10
+PMI,Mallorca,39.5517,2.7388,,45,10
+ACE,Lanzarote,28.9454,-13.6082,,40,5
+LPA,Las Palmas,27.9319,-15.3866,,40,5
+FUE,Fuerteventura,28.4529,-13.8642,,40,5
+SPC,La Palma,28.6265,-17.7555,,40,5
+VDE,El Hierro,27.8142,-17.8874,,40,5
+GMZ,La Gomera,28.0305,-17.2149,,45,10
