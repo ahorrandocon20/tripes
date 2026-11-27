@@ -1,0 +1,34 @@
+[project]
+name = "tripes"
+version = "0.1.0"
+description = "El buscón de chollos de viaje nacional: tren + avión al precio mínimo en España"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+    "typer>=0.15",
+    "rich>=13",
+    # 0.9.0 de PyPI está roto (Google bloquea el RPC interno); anclado a main.
+    "flights @ git+https://github.com/punitarani/fli@af5d0ed82a8c1316ca142dcd0362574d9194135a",
+]
+
+[project.scripts]
+tripes = "tripes.cli:main"
+
+[tool.ruff.lint]
+# B008: llamar typer.Option/Argument en defaults es el patrón oficial de typer.
+ignore = ["B008"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tripes"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
