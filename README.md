@@ -7,9 +7,9 @@ Si sales de Alicante hacia Tenerife y el vuelo más barato sale de Santiago de C
 ## Cómo funciona
 
 1. Resuelve origen y destino a aeropuertos con `src/tripes/data/airports_es.csv` (una ciudad puede tener varios: Tenerife = TFN + TFS).
-2. Calcula aeropuertos alternativos a ≤ `--radius` km (default 600) con estación de tren en los **dos** extremos: salidas cerca del origen (patrón tren→vuelo) y llegadas cerca del destino (patrón vuelo→tren).
+2. Toma como alternativos todos los aeropuertos con estación de tren, sin límite de distancia, en los **dos** extremos: salidas (patrón tren→vuelo) y llegadas (patrón vuelo→tren).
 3. Pide los vuelos a Google Flights con [fli](https://github.com/punitarani/fli) en llamadas multi-origen/multi-destino: `[origen + salidas] → destino` y `origen → [llegadas]`. Sus resultados deciden qué trenes merece buscar.
-4. Solo para ciudades con vuelos, busca trenes con [renfe-cli](https://github.com/luisgonzaleznf/renfe-cli) (1 búsqueda/s por máquina, caché 6 h). En el patrón vuelo→tren, si ningún tren del día encaja, prueba la mañana siguiente.
+4. Busca el tren directo y, de la ciudad con el vuelo más barato a la más cara, sus trenes con [renfe-cli](https://github.com/luisgonzaleznf/renfe-cli) (1 búsqueda/s por máquina, caché 6 h). Si solo el vuelo de una ciudad ya cuesta más que la última opción del top, su tren no se consulta: no podría entrar. En el patrón vuelo→tren, si ningún tren del día encaja, prueba la mañana siguiente.
 5. Casa trenes y vuelos con un colchón (`--margin`, default 150 min) + traslado estación⇄aeropuerto, ordena por precio total y muestra lo más barato.
 
 ## Instalación
@@ -28,7 +28,7 @@ uv run tripes --help
 
 ```sh
 uv run tripes Alicante Tenerife --date 2026-12-21
-uv run tripes Alicante Tenerife -d 2026-12-21 --radius 300 --format json
+uv run tripes Alicante Tenerife -d 2026-12-21 --format json
 uv run tripes Alicante Tenerife -d 2026-12-30 --return 2027-01-04 --top 5
 uv run tripes Alicante Tenerife -d 2026-12-21 --links
 uv run tripes Alicante Tenerife -d 2026-12-30 --return 2027-01-04 --open 1

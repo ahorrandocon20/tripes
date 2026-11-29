@@ -50,9 +50,6 @@ def plan(
     return_date: str | None = typer.Option(
         None, "--return", "-r", help="Fecha de vuelta YYYY-MM-DD: ida y vuelta en una ejecución"
     ),
-    radius_km: int = typer.Option(
-        600, "--radius", help="Radio máximo en km de aeropuertos candidatos"
-    ),
     margin_minutes: int = typer.Option(
         150, "--margin", help="Colchón mínimo en minutos entre vuelo y tren"
     ),
@@ -77,7 +74,6 @@ def plan(
             to_city,
             date,
             return_date=return_date,
-            radius_km=radius_km,
             margin_minutes=margin_minutes,
             via=via,
             top=top,
@@ -285,8 +281,7 @@ def _print_text(payload: dict, links: bool) -> None:
         Text(
             f"origen {', '.join(payload['origin_airports'])}"
             f" · destino {', '.join(payload['destination_airports'])}"
-            f" · {len(payload['candidates'])} salidas y {len(payload['reverse_candidates'])} llegadas alternativas"
-            f" (radio {payload['radius_km']} km)",
+            f" · {len(payload['candidates'])} salidas y {len(payload['reverse_candidates'])} llegadas alternativas",
             "dim",
         )
     )
@@ -295,7 +290,7 @@ def _print_text(payload: dict, links: bool) -> None:
             Text(f"tramo terrestre fallido en: {'; '.join(payload['ground_unavailable'])}", "yellow")
         )
     if not payload["options"]:
-        console.print("sin combinaciones compatibles: prueba --margin menor, --radius mayor u otra fecha.")
+        console.print("sin combinaciones compatibles: prueba --margin menor u otra fecha.")
         return
     for i, opt in enumerate(payload["options"], start=1):
         title = _panel_title(i, opt["total_eur"], _kind(opt))

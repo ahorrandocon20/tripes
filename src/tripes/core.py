@@ -21,6 +21,7 @@ from tripes.combine import (
     pair_trips,
 )
 from tripes.geo import (
+    AirportInfo,
     GeoError,
     Place,
     candidate_airports,
@@ -98,9 +99,9 @@ def _search_leg(
     from_city: str,
     to_city: str,
     travel_date: str,
-    radius_km: int,
     margin_minutes: int,
     via_airports: list,
+    top: int,
     no_cache: bool,
     label: str = "",
 ) -> LegResult:
@@ -110,14 +111,20 @@ def _search_leg(
     dest_iatas = destination.iatas
     excluded = set(origin_iatas) | set(dest_iatas)
 
-    fwd_candidates = candidate_airports(origin, airports, radius_km, excluded)
-    rev_candidates = candidate_airports(destination, airports, radius_km, excluded)
+    fwd_candidates = candidate_airports(origin, airports, excluded)
+    rev_candidates = candidate_airports(destination, airports, excluded)
     for target in (fwd_candidates, rev_candidates):
         for airport in via_airports:
             if airport.iata in excluded or not airport.renfe_city:
                 continue
             if not any(airport.iata == c.iata for c, _ in target):
                 target.append((airport, float("inf")))
+    # sin radio, una isla (Tenerife, Mallorca) tendría todas las estaciones como
+    # candidatas aunque ningún tren llega a ella
+    if not _has_rail(origin, airports):
+        fwd_candidates = []
+    if not _has_rail(destination, airports):
+        rev_candidates = []
 
     _log(
         f"{tag}origen {origin.label}{_codes(origin_iatas)} → "
@@ -164,69 +171,16 @@ def _search_leg(
         flights_c = _fli_search(usable_c_origins, usable_b_dests, travel_date, no_cache)
         _log(f"{tag}{len(flights_c)} vuelos entre aeropuertos alternativos")
 
-    # --- trenes de salida: desde el origen hacia cada ciudad con vuelo --------
+    # --- tren directo primero: con los vuelos directos forma el top provisional
     ground_unavailable: list[str] = []
     ground_empty: list[str] = []
-    ground_fwd: dict[str, list[GroundLeg]] = {}
-    for info, _dist in fwd_candidates:
-        if not any(f.origin_iata == info.iata for f in flights_a + flights_c):
-            continue
-        legs = _ground_search(from_city, info.renfe_city, travel_date, no_cache, ground_unavailable)
-        if legs is None:
-            continue
-        if legs:
-            ground_fwd[info.renfe_city] = legs
-        else:
-            ground_empty.append(f"{info.iata} ({info.renfe_city})")
-
-    # --- trenes de llegada: hacia el destino desde cada ciudad con vuelo ------
-    # si ningún tren del día encaja, probamos la mañana siguiente
-    next_date = (datetime.strptime(travel_date, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
-    ground_rev: dict[str, list[GroundLeg]] = {}
-    for info, _dist in rev_candidates:
-        flights_here = [f for f in flights_b + flights_c if f.dest_iata == info.iata]
-        if not flights_here:
-            continue
-        legs = _ground_search(info.renfe_city, to_city, travel_date, no_cache, ground_unavailable)
-        if legs is None:
-            continue
-        if not has_valid_reverse_pair(flights_here, legs, info, margin_minutes):
-            next_legs = _ground_search(
-                info.renfe_city, to_city, next_date, no_cache, ground_unavailable
-            )
-            legs = legs + (next_legs or [])
-        if legs:
-            ground_rev[info.renfe_city] = legs
-        else:
-            ground_empty.append(f"{info.iata} ({info.renfe_city})")
-    _log(f"{tag}{len(ground_fwd)} ciudades con tren de salida · {len(ground_rev)} con tren de llegada")
-
-    options = combine_forward(
-        set(origin_iatas),
-        {c.iata: c for c, _ in fwd_candidates},
-        ground_fwd,
-        flights_a,
-        margin_minutes,
-    ) + combine_reverse(
-        {c.iata: c for c, _ in rev_candidates},
-        ground_rev,
-        flights_b,
-        margin_minutes,
-    ) + combine_triple(
-        {c.iata: c for c, _ in fwd_candidates},
-        {c.iata: c for c, _ in rev_candidates},
-        ground_fwd,
-        ground_rev,
-        flights_c,
-        margin_minutes,
-    )
-    # --- solo tren: el tren directo al destino, sin avión ----------------------
+    train_only: list[Option] = []
     direct_trains = _ground_search(
         from_city, to_city, travel_date, no_cache, ground_unavailable
     )
     if direct_trains:
         cheapest_train = min(direct_trains, key=lambda g: g.price_eur)
-        options.append(
+        train_only.append(
             Option(
                 total_eur=cheapest_train.price_eur,
                 pattern="ground_only",
@@ -243,13 +197,74 @@ def _search_leg(
         )
         _log(f"{tag}tren directo: {cheapest_train.price_eur}€")
 
-    options.sort(
-        key=lambda option: (
-            option.total_eur,
-            option.gap_minutes or 0,
-            option.gap2_minutes or 0,
+    fwd_by_iata = {c.iata: c for c, _ in fwd_candidates}
+    rev_by_iata = {c.iata: c for c, _ in rev_candidates}
+    ground_fwd: dict[str, list[GroundLeg]] = {}
+    ground_rev: dict[str, list[GroundLeg]] = {}
+
+    def combine_all() -> list[Option]:
+        combined = (
+            combine_forward(set(origin_iatas), fwd_by_iata, ground_fwd, flights_a, margin_minutes)
+            + combine_reverse(rev_by_iata, ground_rev, flights_b, margin_minutes)
+            + combine_triple(
+                fwd_by_iata, rev_by_iata, ground_fwd, ground_rev, flights_c, margin_minutes
+            )
+            + train_only
         )
-    )
+        combined.sort(
+            key=lambda option: (
+                option.total_eur,
+                option.gap_minutes or 0,
+                option.gap2_minutes or 0,
+            )
+        )
+        return combined
+
+    # --- resto de trenes, de la ciudad con el vuelo más barato a la más cara ---
+    # Ningún tren baja de 0 €: vuelo + traslado es el mínimo de toda ruta por esa
+    # ciudad, así que si ya no entra en el top no hace falta pedir su tren.
+    jobs: list[tuple[float, bool, AirportInfo]] = []
+    for info, _dist in fwd_candidates:
+        prices = [f.price_eur for f in flights_a + flights_c if f.origin_iata == info.iata]
+        if prices:
+            jobs.append((min(prices) + info.transfer_cost_eur, True, info))
+    for info, _dist in rev_candidates:
+        prices = [f.price_eur for f in flights_b + flights_c if f.dest_iata == info.iata]
+        if prices:
+            jobs.append((min(prices) + info.transfer_cost_eur, False, info))
+    jobs.sort(key=lambda job: job[0])
+
+    # si ningún tren del día encaja tras el vuelo, probamos la mañana siguiente
+    next_date = (datetime.strptime(travel_date, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+    options = combine_all()
+    for done, (floor, outbound, info) in enumerate(jobs):
+        if top > 0 and len(options) >= top and floor > options[top - 1].total_eur:
+            _log(f"{tag}{len(jobs) - done} trenes descartados: su vuelo ya no entra en el top {top}")
+            break
+        if outbound:
+            legs = _ground_search(from_city, info.renfe_city, travel_date, no_cache, ground_unavailable)
+            if legs is None:
+                continue
+            if legs:
+                ground_fwd[info.renfe_city] = legs
+            else:
+                ground_empty.append(f"{info.iata} ({info.renfe_city})")
+        else:
+            legs = _ground_search(info.renfe_city, to_city, travel_date, no_cache, ground_unavailable)
+            if legs is None:
+                continue
+            flights_here = [f for f in flights_b + flights_c if f.dest_iata == info.iata]
+            if not has_valid_reverse_pair(flights_here, legs, info, margin_minutes):
+                next_legs = _ground_search(
+                    info.renfe_city, to_city, next_date, no_cache, ground_unavailable
+                )
+                legs = legs + (next_legs or [])
+            if legs:
+                ground_rev[info.renfe_city] = legs
+            else:
+                ground_empty.append(f"{info.iata} ({info.renfe_city})")
+        options = combine_all()
+    _log(f"{tag}{len(ground_fwd)} ciudades con tren de salida · {len(ground_rev)} con tren de llegada")
 
     return LegResult(
         origin_airports=origin_iatas,
@@ -268,7 +283,6 @@ def build_trip(
     to_city: str,
     date: str,
     return_date: str | None = None,
-    radius_km: int = 600,
     margin_minutes: int = 150,
     via: list[str] | None = None,
     top: int = 10,
@@ -301,7 +315,7 @@ def build_trip(
 
     leg_out = _search_leg(
         airports, origin, destination, origin.label, destination.label, date,
-        radius_km, margin_minutes, via_airports, no_cache,
+        margin_minutes, via_airports, top, no_cache,
         label="ida" if return_date else "",
     )
 
@@ -314,7 +328,6 @@ def build_trip(
                 "to": destination.label,
                 "date": date,
                 "passengers": {"adults": 1},
-                "radius_km": radius_km,
                 "margin_minutes": margin_minutes,
                 "total_options": len(leg_out.options),
                 "count": min(len(leg_out.options), top),
@@ -325,7 +338,7 @@ def build_trip(
 
     leg_ret = _search_leg(
         airports, destination, origin, destination.label, origin.label, return_date,
-        radius_km, margin_minutes, via_airports, no_cache, label="vuelta",
+        margin_minutes, via_airports, top, no_cache, label="vuelta",
     )
     pairs = pair_trips(leg_out.options, leg_ret.options, top)
 
@@ -336,7 +349,6 @@ def build_trip(
         "departure_date": date,
         "return_date": return_date,
         "passengers": {"adults": 1},
-        "radius_km": radius_km,
         "margin_minutes": margin_minutes,
         "outbound": _leg_payload(leg_out),
         "return": _leg_payload(leg_ret),
@@ -350,6 +362,10 @@ def build_trip(
             for out, ret, total in pairs
         ],
     }
+
+
+def _has_rail(place: Place, airports: list[AirportInfo]) -> bool:
+    return place.train_only or any(a.renfe_city for a in airports if a.iata in place.iatas)
 
 
 def _codes(iatas: list[str]) -> str:

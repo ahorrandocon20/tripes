@@ -160,10 +160,9 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 def candidate_airports(
     origin: Place,
     airports: list[AirportInfo],
-    radius_km: int,
     exclude_iatas: set[str],
 ) -> list[tuple[AirportInfo, float]]:
-    """Aeropuertos con tren a `radius_km` del lugar, ordenados por distancia.
+    """Aeropuertos con tren, ordenados por distancia al lugar.
 
     Solo tienen sentido como candidato los que tienen estación de tren
     (renfe_city no vacío): sin tren no hay tramo terrestre que combinar.
@@ -173,7 +172,6 @@ def candidate_airports(
         if airport.iata in exclude_iatas or not airport.renfe_city:
             continue
         distance = haversine_km(origin.lat, origin.lon, airport.lat, airport.lon)
-        if distance <= radius_km:
-            out.append((airport, distance))
+        out.append((airport, distance))
     out.sort(key=lambda pair: pair[1])
     return out
