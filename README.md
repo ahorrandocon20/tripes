@@ -8,7 +8,7 @@ Si sales de Alicante hacia Tenerife y el vuelo más barato sale de Santiago de C
 
 1. Resuelve origen y destino a aeropuertos con `src/tripes/data/airports_es.csv` (una ciudad puede tener varios: Tenerife = TFN + TFS).
 2. Toma como alternativos todos los aeropuertos con estación de tren, sin límite de distancia, en los **dos** extremos: salidas (patrón tren→vuelo) y llegadas (patrón vuelo→tren).
-3. Pide los vuelos a Google Flights con [fli](https://github.com/punitarani/fli) en llamadas multi-origen/multi-destino: `[origen + salidas] → destino` y `origen → [llegadas]`. Sus resultados deciden qué trenes merece buscar.
+3. Pide los vuelos al buscador público de Ryanair (su endpoint `farfnd`, sin API key): una llamada por aeropuerto de salida devuelve la tarifa más barata por destino. Sus resultados deciden qué trenes merece buscar.
 4. Busca el tren directo y, de la ciudad con el vuelo más barato a la más cara, sus trenes con [renfe-cli](https://github.com/luisgonzaleznf/renfe-cli) (1 búsqueda/s por máquina, caché 6 h). Si solo el vuelo de una ciudad ya cuesta más que la última opción del top, su tren no se consulta: no podría entrar. En el patrón vuelo→tren, si ningún tren del día encaja, prueba la mañana siguiente.
 5. Casa trenes y vuelos con un colchón (`--margin`, default 150 min) + traslado estación⇄aeropuerto, ordena por precio total y muestra lo más barato.
 
@@ -36,7 +36,20 @@ uv run tripes Alicante Tenerife -d 2026-12-30 --return 2027-01-04 --open 1
 
 El progreso va a stderr y el resultado a stdout, así que puedes encadenar `| jq`.
 La salida en texto va con recuadros (rich): un panel por opción, el más barato con borde verde.
-`--format json` incluye horarios completos, precios exactos y enlaces de compra (Renfe y Google Flights).
+`--format json` incluye horarios completos, precios exactos y enlaces de compra (Renfe y Ryanair).
+
+## Web
+
+```sh
+uv run uvicorn tripes.web:app
+# abre http://127.0.0.1:8000
+```
+
+La misma búsqueda del CLI en el navegador: origen, destino y fecha, y devuelve
+las opciones combinadas (vuelo directo, solo tren, tren→vuelo, vuelo→tren y
+tren→vuelo→tren) con su total y enlaces de compra. Requiere el binario `renfe`
+instalado; como Renfe se consulta a 1 búsqueda/s, una búsqueda tarda de unos
+segundos a ~1 min (la caché de 6 h hace que repetirla sea instantánea).
 
 ## Supuestos y límites (v1)
 
@@ -44,12 +57,12 @@ La salida en texto va con recuadros (rich): un panel por opción, el más barato
 - La tarifa del tren es la más barata que devuelve renfe-cli (Básico).
 - El traslado estación→aeropuerto es una constante por aeropuerto (minutos + €) del CSV, no un dato en vivo.
 - La combinación es **self-transfer**: si el tren se retrasa más que el colchón, pierdes el vuelo. El colchón es tu seguro; ajústalo con `--margin`.
-- fli es ingeniería inversa de Google Flights y su versión publicada en PyPI (0.9.0) está rota: se ancla al commit `af5d0ed` de `main`. Si Google bloquea tu IP, el tramo aéreo falla con un error claro; reintenta más tarde o desde otra red.
+- Los vuelos son **solo Ryanair** (endpoint público `farfnd`, sin API key): Vueling, Iberia y Air Europa no aparecen todavía. Si Ryanair cambia su endpoint, el tramo aéreo falla con un error claro.
 - Sin autobuses (Alsa) por ahora.
 
 ## Aviso
 
-Proyecto no oficial y de uso personal: sin afiliación, respaldo ni soporte de Renfe, Google ni ninguna aerolínea. Renfe y Google Flights son marcas de sus respectivos propietarios; este proyecto usa los nombres solo para indicar con qué servicios funciona. Los precios mostrados son los que los proveedores publicaban en el momento de la búsqueda: confirma el precio, el equipaje y las condiciones en la web de cada proveedor antes de comprar. Cada billete se compra por separado (self-transfer): ninguna compañía protege el enlace entre tramos.
+Proyecto no oficial y de uso personal: sin afiliación, respaldo ni soporte de Renfe ni ninguna aerolínea. Renfe y Ryanair son marcas de sus respectivos propietarios; este proyecto usa los nombres solo para indicar con qué servicios funciona. Los precios mostrados son los que los proveedores publicaban en el momento de la búsqueda: confirma el precio, el equipaje y las condiciones en la web de cada proveedor antes de comprar. Cada billete se compra por separado (self-transfer): ninguna compañía protege el enlace entre tramos.
 
 ## Desarrollo
 
@@ -62,6 +75,6 @@ uvx ruff check .
 
 - [ ] Alsa (autobús) como segundo proveedor terrestre
 - [ ] Avisar con el retraso en vivo del tren (`renfe delays`) el día del viaje
-- [ ] Fechas flexibles: barrido de idas/vueltas en un rango (`fli search_dates`)
+- [ ] Fechas flexibles en el CLI (la web ya tiene ±3 días)
 - [ ] Traslados reales estación→aeropuerto en vez de constantes
 - [ ] Comparar la opción «solo tren» cuando el tren ya llega al destino
