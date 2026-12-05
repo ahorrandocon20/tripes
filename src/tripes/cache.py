@@ -1,4 +1,4 @@
-"""Caché en disco de búsquedas: fli limita por IP y Renfe por máquina."""
+"""Caché en disco de búsquedas: Ryanair y Renfe no agradecen peticiones repetidas."""
 
 from __future__ import annotations
 

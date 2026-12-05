@@ -8,8 +8,9 @@ license = "MIT"
 dependencies = [
     "typer>=0.15",
     "rich>=13",
-    # 0.9.0 de PyPI está roto (Google bloquea el RPC interno); anclado a main.
-    "flights @ git+https://github.com/punitarani/fli@af5d0ed82a8c1316ca142dcd0362574d9194135a",
+    "httpx>=0.27",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
 ]
 
 [project.scripts]
@@ -28,7 +29,4 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/tripes"]
-
-[tool.hatch.metadata]
-allow-direct-references = true
 

@@ -143,6 +143,16 @@ def resolve_airports(query: str, airports: list[AirportInfo]) -> list[AirportInf
     )
 
 
+def has_rail(place: Place, airports: list[AirportInfo]) -> bool:
+    """True si el lugar tiene tren: ciudad solo-tren o aeropuerto propio con estación.
+
+    Decide si tiene sentido buscar aeropuertos alternativos con tren cerca:
+    una isla (Tenerife, Mallorca) no genera candidatos aunque la distancia
+    los ordene igual.
+    """
+    return place.train_only or any(a.renfe_city for a in airports if a.iata in place.iatas)
+
+
 def _airport_place(airports: list[AirportInfo]) -> Place:
     lat = sum(a.lat for a in airports) / len(airports)
     lon = sum(a.lon for a in airports) / len(airports)

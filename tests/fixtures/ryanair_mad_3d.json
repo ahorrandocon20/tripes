@@ -1,0 +1,157 @@
+{
+ "arrivalAirportCategories": null,
+ "fares": [
+  {
+   "outbound": {
+    "departureAirport": {
+     "countryName": "España",
+     "iataCode": "MAD",
+     "name": "Madrid",
+     "seoName": "madrid",
+     "city": {
+      "code": "MADRID",
+      "countryCode": "es",
+      "name": "Madrid"
+     }
+    },
+    "arrivalAirport": {
+     "countryName": "Reino Unido",
+     "iataCode": "BHX",
+     "name": "Birmingham",
+     "seoName": "birmingham",
+     "city": {
+      "code": "BIRMINGHAM",
+      "countryCode": "gb",
+      "name": "Birmingham"
+     }
+    },
+    "departureDate": "2026-12-21T10:05:00",
+    "arrivalDate": "2026-12-21T11:35:00",
+    "price": {
+     "value": 19.99,
+     "valueMainUnit": "19",
+     "valueFractionalUnit": "99",
+     "currencyCode": "EUR",
+     "currencySymbol": "€"
+    },
+    "flightKey": "FR~2082~ ~~MAD~12/21/2026 10:05~BHX~12/21/2026 11:35~~",
+    "flightNumber": "FR2082",
+    "previousPrice": null,
+    "priceUpdated": 1796416795000
+   },
+   "summary": {
+    "price": {
+     "value": 19.99,
+     "valueMainUnit": "19",
+     "valueFractionalUnit": "99",
+     "currencyCode": "EUR",
+     "currencySymbol": "€"
+    },
+    "previousPrice": null,
+    "newRoute": false
+   }
+  },
+  {
+   "outbound": {
+    "departureAirport": {
+     "countryName": "España",
+     "iataCode": "MAD",
+     "name": "Madrid",
+     "seoName": "madrid",
+     "city": {
+      "code": "MADRID",
+      "countryCode": "es",
+      "name": "Madrid"
+     }
+    },
+    "arrivalAirport": {
+     "countryName": "España",
+     "iataCode": "IBZ",
+     "name": "Ibiza",
+     "seoName": "ibiza",
+     "city": {
+      "code": "IBIZA",
+      "countryCode": "es",
+      "name": "Ibiza"
+     }
+    },
+    "departureDate": "2026-12-19T13:30:00",
+    "arrivalDate": "2026-12-19T14:50:00",
+    "price": {
+     "value": 21.99,
+     "valueMainUnit": "21",
+     "valueFractionalUnit": "99",
+     "currencyCode": "EUR",
+     "currencySymbol": "€"
+    },
+    "flightKey": "FR~ 394~ ~~MAD~12/19/2026 13:30~IBZ~12/19/2026 14:50~~",
+    "flightNumber": "FR394",
+    "previousPrice": null,
+    "priceUpdated": 1796419945000
+   },
+   "summary": {
+    "price": {
+     "value": 21.99,
+     "valueMainUnit": "21",
+     "valueFractionalUnit": "99",
+     "currencyCode": "EUR",
+     "currencySymbol": "€"
+    },
+    "previousPrice": null,
+    "newRoute": false
+   }
+  },
+  {
+   "outbound": {
+    "departureAirport": {
+     "countryName": "España",
+     "iataCode": "MAD",
+     "name": "Madrid",
+     "seoName": "madrid",
+     "city": {
+      "code": "MADRID",
+      "countryCode": "es",
+      "name": "Madrid"
+     }
+    },
+    "arrivalAirport": {
+     "countryName": "España",
+     "iataCode": "PMI",
+     "name": "Palma",
+     "seoName": "palma-mallorca",
+     "city": {
+      "code": "PALMA",
+      "countryCode": "es",
+      "name": "Palma"
+     }
+    },
+    "departureDate": "2026-12-19T20:40:00",
+    "arrivalDate": "2026-12-19T22:10:00",
+    "price": {
+     "value": 21.99,
+     "valueMainUnit": "21",
+     "valueFractionalUnit": "99",
+     "currencyCode": "EUR",
+     "currencySymbol": "€"
+    },
+    "flightKey": "FR~2051~ ~~MAD~12/19/2026 20:40~PMI~12/19/2026 22:10~~",
+    "flightNumber": "FR2051",
+    "previousPrice": null,
+    "priceUpdated": 1796419934000
+   },
+   "summary": {
+    "price": {
+     "value": 21.99,
+     "valueMainUnit": "21",
+     "valueFractionalUnit": "99",
+     "currencyCode": "EUR",
+     "currencySymbol": "€"
+    },
+    "previousPrice": null,
+    "newRoute": false
+   }
+  }
+ ],
+ "nextPage": null,
+ "size": 3
+}

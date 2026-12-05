@@ -1,7 +1,7 @@
 """Orquestación de búsqueda: validación, resolución y combinación de patas.
 
 Este módulo no sabe nada de typer ni rich: recibe cadenas, lanza ValueError
-(fechas), GeoError (lugares) y AirError (Google bloqueado), y devuelve el
+(fechas), GeoError (lugares) y AirError (vuelos), y devuelve el
 payload en dict. Sobre él se apoyan las caras del proyecto: CLI, MCP y web.
 """
 
@@ -11,7 +11,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from tripes.air import AirError, available_airport, search_flights
+from tripes.air import AirError, search_flights
 from tripes.cache import lookup, store
 from tripes.combine import (
     combine_forward,
@@ -25,6 +25,7 @@ from tripes.geo import (
     GeoError,
     Place,
     candidate_airports,
+    has_rail,
     load_airports,
     load_train_cities,
     resolve_airports,
@@ -45,16 +46,16 @@ def _check_date(value: str) -> None:
         raise ValueError(f"fecha inválida {value!r}: se espera YYYY-MM-DD") from None
 
 
-def _fli_search(origins: list[str], dests: list[str], date: str, no_cache: bool) -> list[AirLeg]:
+def _air_search(origins: list[str], dests: list[str], date: str, no_cache: bool) -> list[AirLeg]:
     key = (",".join(origins), ",".join(dests), date)
-    cached = None if no_cache else lookup("fli", key)
+    cached = None if no_cache else lookup("ryanair", key)
     if cached is None:
         _log(f"buscando vuelos: {len(origins)} salidas → {len(dests)} llegadas…")
-        # Un AirError (Google bloqueado) sube tal cual: es fatal para la búsqueda.
+        # Un AirError (Ryanair caído) sube tal cual: es fatal para la búsqueda.
         found = search_flights(origins, dests, date)
         cached = [leg.to_dict() for leg in found]
         if not no_cache:
-            store("fli", key, cached)
+            store("ryanair", key, cached)
     return [AirLeg.from_dict(d) for d in cached]
 
 
@@ -121,9 +122,9 @@ def _search_leg(
                 target.append((airport, float("inf")))
     # sin radio, una isla (Tenerife, Mallorca) tendría todas las estaciones como
     # candidatas aunque ningún tren llega a ella
-    if not _has_rail(origin, airports):
+    if not has_rail(origin, airports):
         fwd_candidates = []
-    if not _has_rail(destination, airports):
+    if not has_rail(destination, airports):
         rev_candidates = []
 
     _log(
@@ -138,15 +139,11 @@ def _search_leg(
     # B: origen → [llegadas alternativas]            (vuelo→tren)
     # C: salidas alternativas → llegadas alternativas (tren→vuelo→tren)
     call_a_origins = origin_iatas + [c.iata for c, _ in fwd_candidates]
-    usable_a = [iata for iata in call_a_origins if available_airport(iata)]
-    for iata in call_a_origins:
-        if iata not in usable_a:
-            _log(f"{tag}aviso: fli no conoce {iata}, queda fuera de la búsqueda aérea")
-    if not usable_a:
-        raise AirError("ningún aeropuerto de origen disponible en fli")
+    if not call_a_origins:
+        raise AirError("el origen no tiene aeropuertos")
     flights_a: list[AirLeg] = []
     if dest_iatas:
-        flights_a = _fli_search(usable_a, dest_iatas, travel_date, no_cache)
+        flights_a = _air_search(call_a_origins, dest_iatas, travel_date, no_cache)
         _log(f"{tag}{len(flights_a)} vuelos hacia el destino")
     else:
         # destino solo-tren: no hay vuelos "hacia el destino", solo hacia
@@ -154,21 +151,15 @@ def _search_leg(
         _log(f"{tag}destino sin aeropuerto: sin vuelos directos")
 
     rev_iatas = [c.iata for c, _ in rev_candidates]
-    usable_b_dests = [iata for iata in rev_iatas if available_airport(iata)]
-    for iata in rev_iatas:
-        if iata not in usable_b_dests:
-            _log(f"{tag}aviso: fli no conoce {iata} como llegada alternativa")
-
     flights_b: list[AirLeg] = []
-    usable_b_origins = [iata for iata in origin_iatas if available_airport(iata)]
-    if usable_b_dests and usable_b_origins:
-        flights_b = _fli_search(usable_b_origins, usable_b_dests, travel_date, no_cache)
+    if rev_iatas and origin_iatas:
+        flights_b = _air_search(origin_iatas, rev_iatas, travel_date, no_cache)
         _log(f"{tag}{len(flights_b)} vuelos hacia llegadas alternativas")
 
-    usable_c_origins = [c.iata for c, _ in fwd_candidates if available_airport(c.iata)]
+    c_origins = [c.iata for c, _ in fwd_candidates]
     flights_c: list[AirLeg] = []
-    if usable_c_origins and usable_b_dests:
-        flights_c = _fli_search(usable_c_origins, usable_b_dests, travel_date, no_cache)
+    if c_origins and rev_iatas:
+        flights_c = _air_search(c_origins, rev_iatas, travel_date, no_cache)
         _log(f"{tag}{len(flights_c)} vuelos entre aeropuertos alternativos")
 
     # --- tren directo primero: con los vuelos directos forma el top provisional
@@ -292,7 +283,7 @@ def build_trip(
 
     Los fallos por ciudad de Renfe no son fatales: quedan en
     `ground_unavailable`. Los que abortan la búsqueda suben como excepción:
-    ValueError (fechas), GeoError (lugares) y AirError (Google bloqueado).
+    ValueError (fechas), GeoError (lugares) y AirError (vuelos).
     """
     _check_date(date)
     if return_date:
@@ -362,10 +353,6 @@ def build_trip(
             for out, ret, total in pairs
         ],
     }
-
-
-def _has_rail(place: Place, airports: list[AirportInfo]) -> bool:
-    return place.train_only or any(a.renfe_city for a in airports if a.iata in place.iatas)
 
 
 def _codes(iatas: list[str]) -> str:
