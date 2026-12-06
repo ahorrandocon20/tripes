@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from tripes.combine import (
+    arrives_on,
     combine_forward,
     combine_reverse,
     combine_triple,
@@ -449,3 +450,28 @@ def test_pair_trips_solo_usa_el_top_de_cada_pata():
 def test_pair_trips_con_una_pata_vacia_no_hay_viajes():
     assert pair_trips([_direct(100.0)], [], top=3) == []
     assert pair_trips([], [_direct(100.0)], top=3) == []
+
+
+# --- fecha de llegada: el último tramo llega el día pedido ------------------
+
+def test_arrives_on_acepta_llegar_el_mismo_dia():
+    assert arrives_on(_direct(50.0, dep_hour=17), "2026-12-30")
+
+
+def test_arrives_on_descarta_aterrizar_pasada_la_medianoche():
+    # sale el 30 a las 23:00 y aterriza el 31 a las 02:00
+    assert not arrives_on(_direct(50.0, dep_hour=23), "2026-12-30")
+
+
+def test_arrives_on_mira_el_ultimo_tren_no_el_vuelo():
+    vuelo = _flight_in(datetime(2026, 12, 30, 21, 0, tzinfo=TZ))
+    tren = _train_home(datetime(2026, 12, 30, 23, 0, tzinfo=TZ))  # llega a las 01:28
+    opcion = Option(
+        total_eur=0.0,
+        pattern="air_ground",
+        ground=tren,
+        transfer_minutes=40,
+        transfer_cost_eur=4.0,
+        air=vuelo,
+    )
+    assert not arrives_on(opcion, "2026-12-30")

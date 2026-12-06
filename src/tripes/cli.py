@@ -46,9 +46,11 @@ def _flight_times(air: dict) -> str:
 def plan(
     from_city: str = typer.Argument(metavar="ORIGEN", help="Ciudad o IATA de salida"),
     to_city: str = typer.Argument(metavar="DESTINO", help="Ciudad o IATA de llegada"),
-    date: str = typer.Option(..., "--date", "-d", help="Fecha del viaje, YYYY-MM-DD"),
+    date: str = typer.Option(
+        ..., "--date", "-d", help="Fecha de llegada YYYY-MM-DD: el trayecto sale y llega ese día"
+    ),
     return_date: str | None = typer.Option(
-        None, "--return", "-r", help="Fecha de vuelta YYYY-MM-DD: ida y vuelta en una ejecución"
+        None, "--return", "-r", help="Fecha de llegada de la vuelta YYYY-MM-DD: ida y vuelta en una ejecución"
     ),
     margin_minutes: int = typer.Option(
         150, "--margin", help="Colchón mínimo en minutos entre vuelo y tren"

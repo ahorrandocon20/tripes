@@ -9,7 +9,7 @@ Si sales de Alicante hacia Tenerife y el vuelo más barato sale de Santiago de C
 1. Resuelve origen y destino a aeropuertos con `src/tripes/data/airports_es.csv` (una ciudad puede tener varios: Tenerife = TFN + TFS).
 2. Toma como alternativos todos los aeropuertos con estación de tren, sin límite de distancia, en los **dos** extremos: salidas (patrón tren→vuelo) y llegadas (patrón vuelo→tren).
 3. Pide los vuelos al buscador público de Ryanair (su endpoint `farfnd`, sin API key): una llamada por aeropuerto de salida devuelve la tarifa más barata por destino. Sus resultados deciden qué trenes merece buscar.
-4. Busca el tren directo y, de la ciudad con el vuelo más barato a la más cara, sus trenes con [renfe-cli](https://github.com/luisgonzaleznf/renfe-cli) (1 búsqueda/s por máquina, caché 6 h). Si solo el vuelo de una ciudad ya cuesta más que la última opción del top, su tren no se consulta: no podría entrar. En el patrón vuelo→tren, si ningún tren del día encaja, prueba la mañana siguiente.
+4. Busca el tren directo y, de la ciudad con el vuelo más barato a la más cara, sus trenes con [renfe-cli](https://github.com/luisgonzaleznf/renfe-cli) (1 búsqueda/s por máquina, caché 6 h). Si solo el vuelo de una ciudad ya cuesta más que la última opción del top, su tren no se consulta: no podría entrar.
 5. Casa trenes y vuelos con un colchón (`--margin`, default 150 min) + traslado estación⇄aeropuerto, ordena por precio total y muestra lo más barato.
 
 ## Instalación
@@ -53,7 +53,7 @@ segundos a ~1 min (la caché de 6 h hace que repetirla sea instantánea).
 
 ## Supuestos y límites (v1)
 
-- Una pata por ejecución, o ida y vuelta con `--return`: las dos patas se buscan por separado (sin acoplar compañía ni aeropuertos) y se muestran ordenadas por total del viaje. 1 adulto, fechas fijas, vuelos nacionales. El patrón tren→vuelo exige trenes del mismo día; el patrón vuelo→tren tolera llegar a casa la mañana siguiente (espera máxima de 24 h).
+- Una pata por ejecución, o ida y vuelta con `--return`: las dos patas se buscan por separado (sin acoplar compañía ni aeropuertos) y se muestran ordenadas por total del viaje. 1 adulto, fechas fijas, vuelos nacionales. Las fechas son de llegada: cada pata sale y llega al destino final ese mismo día; lo que aterriza o llega en tren pasada la medianoche se descarta.
 - La tarifa del tren es la más barata que devuelve renfe-cli (Básico).
 - El traslado estación→aeropuerto es una constante por aeropuerto (minutos + €) del CSV, no un dato en vivo.
 - La combinación es **self-transfer**: si el tren se retrasa más que el colchón, pierdes el vuelo. El colchón es tu seguro; ajústalo con `--margin`.

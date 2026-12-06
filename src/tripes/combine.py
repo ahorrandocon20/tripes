@@ -217,14 +217,11 @@ def pair_trips(outbound: list[Option], returns: list[Option], top: int) -> list[
     return pairs[:top]
 
 
-def has_valid_reverse_pair(
-    flights: list[AirLeg],
-    legs: list[GroundLeg],
-    info: AirportInfo,
-    margin_minutes: int,
-) -> bool:
-    """True si algún vuelo y algún tren encajan; decide si hace falta buscar D+1."""
-    return any(_gap_ok(flight, ground, info, margin_minutes) for flight in flights for ground in legs)
+def arrives_on(option: Option, travel_date: str) -> bool:
+    """True si el último tramo de la opción llega al destino en la fecha pedida."""
+    legs = [leg for leg in (option.ground, option.air, option.ground2) if leg is not None]
+    final_arrival = max(leg.arrival for leg in legs)
+    return final_arrival.strftime("%Y-%m-%d") == travel_date
 
 
 def _gap_ok(flight: AirLeg, ground: GroundLeg, info: AirportInfo, margin_minutes: int) -> bool:

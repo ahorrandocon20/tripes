@@ -9,15 +9,15 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from tripes.air import AirError, search_flights
 from tripes.cache import lookup, store
 from tripes.combine import (
+    arrives_on,
     combine_forward,
     combine_reverse,
     combine_triple,
-    has_valid_reverse_pair,
     pair_trips,
 )
 from tripes.geo import (
@@ -77,6 +77,13 @@ def _ground_search(
         if not no_cache:
             store("renfe", key, cached)
     return [GroundLeg.from_dict(d) for d in cached]
+
+
+def _arriving_on(legs: list[GroundLeg] | None, travel_date: str) -> list[GroundLeg] | None:
+    # el último tren tiene que llegar el día pedido, o la opción se descartaría entera
+    if legs is None:
+        return None
+    return [leg for leg in legs if leg.arrival.strftime("%Y-%m-%d") == travel_date]
 
 
 @dataclass
@@ -166,8 +173,8 @@ def _search_leg(
     ground_unavailable: list[str] = []
     ground_empty: list[str] = []
     train_only: list[Option] = []
-    direct_trains = _ground_search(
-        from_city, to_city, travel_date, no_cache, ground_unavailable
+    direct_trains = _arriving_on(
+        _ground_search(from_city, to_city, travel_date, no_cache, ground_unavailable), travel_date
     )
     if direct_trains:
         cheapest_train = min(direct_trains, key=lambda g: g.price_eur)
@@ -202,6 +209,7 @@ def _search_leg(
             )
             + train_only
         )
+        combined = [option for option in combined if arrives_on(option, travel_date)]
         combined.sort(
             key=lambda option: (
                 option.total_eur,
@@ -225,8 +233,6 @@ def _search_leg(
             jobs.append((min(prices) + info.transfer_cost_eur, False, info))
     jobs.sort(key=lambda job: job[0])
 
-    # si ningún tren del día encaja tras el vuelo, probamos la mañana siguiente
-    next_date = (datetime.strptime(travel_date, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
     options = combine_all()
     for done, (floor, outbound, info) in enumerate(jobs):
         if top > 0 and len(options) >= top and floor > options[top - 1].total_eur:
@@ -241,15 +247,12 @@ def _search_leg(
             else:
                 ground_empty.append(f"{info.iata} ({info.renfe_city})")
         else:
-            legs = _ground_search(info.renfe_city, to_city, travel_date, no_cache, ground_unavailable)
+            legs = _arriving_on(
+                _ground_search(info.renfe_city, to_city, travel_date, no_cache, ground_unavailable),
+                travel_date,
+            )
             if legs is None:
                 continue
-            flights_here = [f for f in flights_b + flights_c if f.dest_iata == info.iata]
-            if not has_valid_reverse_pair(flights_here, legs, info, margin_minutes):
-                next_legs = _ground_search(
-                    info.renfe_city, to_city, next_date, no_cache, ground_unavailable
-                )
-                legs = legs + (next_legs or [])
             if legs:
                 ground_rev[info.renfe_city] = legs
             else:

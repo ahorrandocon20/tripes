@@ -135,7 +135,7 @@ def test_renfe_caido_no_tumba_la_busqueda(client, monkeypatch):
 
     res = client.post(
         "/api/search",
-        json={"origin": "Madrid", "destination": "Mallorca", "date": "2026-12-22"},
+        json={"origin": "Madrid", "destination": "Mallorca", "date": "2026-12-21"},
     )
     assert res.status_code == 200
     data = res.json()
@@ -163,3 +163,72 @@ def test_errores_de_entrada(client):
     assert client.post("/api/search", json=body).status_code == 422
     body = {"origin": "Madrid", "destination": "Madrid", "date": "2026-12-21"}
     assert client.post("/api/search", json=body).status_code == 422
+
+
+def test_solo_vale_llegar_el_dia_pedido(client, monkeypatch):
+    """Tenerife→Alicante el 4: fuera el directo que aterriza pasada la medianoche y sin trenes del 5."""
+    fechas_tren = []
+
+    def fake_flights(origins, dests, date):
+        if "ALC" in dests:
+            return [_flight(origin="TFN", dest="ALC", price=20.0)]
+        return [_flight(origin="TFN", dest="VLC", price=30.0)]
+
+    def fake_ground(from_city, to_city, date):
+        fechas_tren.append(date)
+        if from_city != "Valencia":
+            return []
+        tarde = GroundLeg(
+            from_city="Valencia",
+            to_city="Alicante",
+            service="Intercity",
+            departure=datetime(2027, 1, 4, 18, 0, tzinfo=TZ),
+            arrival=datetime(2027, 1, 4, 20, 30, tzinfo=TZ),
+            duration_minutes=150,
+            changes=0,
+            price_eur=25.0,
+            shop_url="https://www.renfe.com/",
+        )
+        noche = GroundLeg(
+            from_city="Valencia",
+            to_city="Alicante",
+            service="Intercity",
+            departure=datetime(2027, 1, 4, 22, 30, tzinfo=TZ),
+            arrival=datetime(2027, 1, 5, 0, 50, tzinfo=TZ),
+            duration_minutes=140,
+            changes=0,
+            price_eur=10.0,
+            shop_url="https://www.renfe.com/",
+        )
+        return [tarde, noche]
+
+    def _flight(origin, dest, price):
+        dep, arr = ((23, 0), (1, 0)) if dest == "ALC" else ((9, 0), (12, 0))
+        return AirLeg(
+            origin_iata=origin,
+            dest_iata=dest,
+            airline="Ryanair",
+            departure=datetime(2027, 1, 4, *dep, tzinfo=TZ),
+            arrival=datetime(2027, 1, 5 if dest == "ALC" else 4, *arr, tzinfo=TZ),
+            duration_minutes=120,
+            stops=0,
+            price_eur=price,
+            currency="EUR",
+            booking_url="https://www.ryanair.com/",
+            self_transfer=False,
+        )
+
+    monkeypatch.setattr("tripes.core.search_flights", fake_flights)
+    monkeypatch.setattr("tripes.core.search_ground", fake_ground)
+
+    res = client.post(
+        "/api/search",
+        json={"origin": "Tenerife", "destination": "Alicante", "date": "2027-01-04"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert set(fechas_tren) == {"2027-01-04"}
+    assert all(o["pattern"] != "direct" for o in data["options"])
+    vuelta = next(o for o in data["options"] if o["air"]["dest_iata"] == "VLC")
+    # el tren de 10 € llega el 5: gana el de 25 € que llega el 4
+    assert vuelta["ground"]["price_eur"] == pytest.approx(25.0)
