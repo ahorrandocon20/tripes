@@ -8,10 +8,13 @@ payload en dict. Sobre él se apoyan las caras del proyecto: CLI, MCP y web.
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 
 from tripes.air import AirError, search_flights
+from tripes.alsa import search_bus
 from tripes.cache import lookup, store
 from tripes.combine import (
     arrives_on,
@@ -62,20 +65,45 @@ def _air_search(origins: list[str], dests: list[str], date: str, no_cache: bool)
 def _ground_search(
     from_city: str, to_city: str, travel_date: str, no_cache: bool, failures: list[str]
 ) -> list[GroundLeg] | None:
-    """Trenes con tarifa entre dos ciudades; None si la búsqueda falló."""
+    """Trenes y buses con tarifa entre dos ciudades; None si fallaron los dos."""
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        trains = pool.submit(
+            _provider_search, "renfe", "trenes", search_ground,
+            from_city, to_city, travel_date, no_cache, failures,
+        )
+        buses = pool.submit(
+            _provider_search, "alsa", "buses", search_bus,
+            from_city, to_city, travel_date, no_cache, failures,
+        )
+        results = [trains.result(), buses.result()]
+    if all(found is None for found in results):
+        return None
+    return [leg for found in results if found for leg in found]
+
+
+def _provider_search(
+    provider: str,
+    what: str,
+    search: Callable[[str, str, str], list[GroundLeg]],
+    from_city: str,
+    to_city: str,
+    travel_date: str,
+    no_cache: bool,
+    failures: list[str],
+) -> list[GroundLeg] | None:
     key = (from_city, to_city, travel_date)
-    cached = None if no_cache else lookup("renfe", key)
+    cached = None if no_cache else lookup(provider, key)
     if cached is None:
-        _log(f"buscando trenes {from_city} → {to_city}…")
+        _log(f"buscando {what} {from_city} → {to_city}…")
         try:
-            found = search_ground(from_city, to_city, travel_date)
+            found = search(from_city, to_city, travel_date)
         except GroundError as e:
             _log(f"  sin datos: {e}")
             failures.append(f"{from_city}→{to_city} ({travel_date}): {e}")
             return None
         cached = [leg.to_dict() for leg in found]
         if not no_cache:
-            store("renfe", key, cached)
+            store(provider, key, cached)
     return [GroundLeg.from_dict(d) for d in cached]
 
 
@@ -169,20 +197,23 @@ def _search_leg(
         flights_c = _air_search(c_origins, rev_iatas, travel_date, no_cache)
         _log(f"{tag}{len(flights_c)} vuelos entre aeropuertos alternativos")
 
-    # --- tren directo primero: con los vuelos directos forma el top provisional
+    # --- tren y bus directos primero: con los vuelos directos forman el top provisional
     ground_unavailable: list[str] = []
     ground_empty: list[str] = []
     train_only: list[Option] = []
-    direct_trains = _arriving_on(
+    direct_legs = _arriving_on(
         _ground_search(from_city, to_city, travel_date, no_cache, ground_unavailable), travel_date
     )
-    if direct_trains:
-        cheapest_train = min(direct_trains, key=lambda g: g.price_eur)
+    for mode in ("train", "bus"):
+        same_mode = [g for g in direct_legs or [] if g.mode == mode]
+        if not same_mode:
+            continue
+        cheapest = min(same_mode, key=lambda g: g.price_eur)
         train_only.append(
             Option(
-                total_eur=cheapest_train.price_eur,
+                total_eur=cheapest.price_eur,
                 pattern="ground_only",
-                ground=cheapest_train,
+                ground=cheapest,
                 transfer_minutes=None,
                 transfer_cost_eur=None,
                 air=None,
@@ -193,7 +224,7 @@ def _search_leg(
                 gap2_minutes=None,
             )
         )
-        _log(f"{tag}tren directo: {cheapest_train.price_eur}€")
+        _log(f"{tag}{'tren' if mode == 'train' else 'bus'} directo: {cheapest.price_eur}€")
 
     fwd_by_iata = {c.iata: c for c, _ in fwd_candidates}
     rev_by_iata = {c.iata: c for c, _ in rev_candidates}
@@ -219,9 +250,9 @@ def _search_leg(
         )
         return combined
 
-    # --- resto de trenes, de la ciudad con el vuelo más barato a la más cara ---
-    # Ningún tren baja de 0 €: vuelo + traslado es el mínimo de toda ruta por esa
-    # ciudad, así que si ya no entra en el top no hace falta pedir su tren.
+    # --- resto de trenes y buses, de la ciudad con el vuelo más barato a la más cara ---
+    # Ningún tren ni bus baja de 0 €: vuelo + traslado es el mínimo de toda ruta por esa
+    # ciudad, así que si ya no entra en el top no hace falta pedir su tren ni su bus.
     jobs: list[tuple[float, bool, AirportInfo]] = []
     for info, _dist in fwd_candidates:
         prices = [f.price_eur for f in flights_a + flights_c if f.origin_iata == info.iata]
@@ -236,7 +267,10 @@ def _search_leg(
     options = combine_all()
     for done, (floor, outbound, info) in enumerate(jobs):
         if top > 0 and len(options) >= top and floor > options[top - 1].total_eur:
-            _log(f"{tag}{len(jobs) - done} trenes descartados: su vuelo ya no entra en el top {top}")
+            _log(
+                f"{tag}{len(jobs) - done} ciudades sin buscar tren ni bus: "
+                f"su vuelo ya no entra en el top {top}"
+            )
             break
         if outbound:
             legs = _ground_search(from_city, info.renfe_city, travel_date, no_cache, ground_unavailable)
@@ -258,7 +292,10 @@ def _search_leg(
             else:
                 ground_empty.append(f"{info.iata} ({info.renfe_city})")
         options = combine_all()
-    _log(f"{tag}{len(ground_fwd)} ciudades con tren de salida · {len(ground_rev)} con tren de llegada")
+    _log(
+        f"{tag}{len(ground_fwd)} ciudades con tren o bus de salida · "
+        f"{len(ground_rev)} con tren o bus de llegada"
+    )
 
     return LegResult(
         origin_airports=origin_iatas,

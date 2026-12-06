@@ -8,7 +8,7 @@ from datetime import datetime
 
 @dataclass(frozen=True)
 class GroundLeg:
-    """Un tren Renfe entre dos ciudades, con su tarifa más barata."""
+    """Un tren Renfe o un bus Alsa entre dos ciudades, con su tarifa más barata."""
 
     from_city: str
     to_city: str
@@ -19,6 +19,7 @@ class GroundLeg:
     changes: int
     price_eur: float
     shop_url: str
+    mode: str = "train"  # "train" | "bus"
 
     def to_dict(self) -> dict:
         return {
@@ -31,6 +32,7 @@ class GroundLeg:
             "changes": self.changes,
             "price_eur": self.price_eur,
             "shop_url": self.shop_url,
+            "mode": self.mode,
         }
 
     @classmethod
@@ -45,6 +47,8 @@ class GroundLeg:
             changes=data["changes"],
             price_eur=data["price_eur"],
             shop_url=data["shop_url"],
+            # la caché de antes de Alsa solo tenía trenes
+            mode=data.get("mode", "train"),
         )
 
 

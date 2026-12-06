@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>tripes · tren + avión al precio mínimo en España</title>
+<title>tripes · tren, bus y avión al precio mínimo en España</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Instrument+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -152,7 +152,7 @@
 <header>
   <h1>tri<em>pes</em></h1>
   <p class="tag">Dinos dos lugares de España y te enseñamos la forma más barata de
-  llegar: tren, avión, o los dos encadenados.</p>
+  llegar: tren, bus, avión, o encadenados.</p>
 </header>
 
 <main>
@@ -164,7 +164,7 @@
   </form>
   <div class="busy-bar"><i></i></div>
   <p class="busy-hint">Renfe se consulta a razón de una búsqueda por segundo: los
-  trenes pueden tardar hasta ~1 minuto. La caché hace que repetir una búsqueda
+  trenes y buses pueden tardar hasta ~1 minuto. La caché hace que repetir una búsqueda
   sea instantáneo.</p>
 
   <p id="status" hidden></p>
@@ -224,7 +224,7 @@ personal no oficial.</footer>
 
   function setLoading(on) {
     $("go").disabled = on;
-    $("go").textContent = on ? "buscando trenes y vuelos…" : "Buscar";
+    $("go").textContent = on ? "buscando trenes, buses y vuelos…" : "Buscar";
     document.body.classList.toggle("busy", on);
   }
 
@@ -239,13 +239,13 @@ personal no oficial.</footer>
   function render(data) {
     const notes = [];
     if (data.flights_found === 0) {
-      notes.push("Sin vuelos de Ryanair en esta búsqueda: abajo solo hay trenes.");
+      notes.push("Sin vuelos de Ryanair en esta búsqueda: abajo solo hay trenes y buses.");
     }
     if (data.ground_unavailable && data.ground_unavailable.length) {
       notes.push("Tramo terrestre fallido en: " + data.ground_unavailable.join("; ") + ".");
     }
     if (data.ground_empty && data.ground_empty.length) {
-      notes.push("Sin trenes con tarifa en: " + data.ground_empty.join("; ") + ".");
+      notes.push("Sin trenes ni buses con tarifa en: " + data.ground_empty.join("; ") + ".");
     }
     setStatus(notes.join(" ") || null, notes.length ? "note" : null);
 
@@ -254,7 +254,7 @@ personal no oficial.</footer>
       data.count + " de " + data.total_options + " opciones · "
       + data.flights_found + " vuelos · "
       + data.candidates.length + " salidas y " + data.reverse_candidates.length
-      + " llegadas alternativas con tren";
+      + " llegadas alternativas con tren o bus";
 
     const ol = $("options");
     ol.textContent = "";
@@ -262,13 +262,22 @@ personal no oficial.</footer>
     $("results").hidden = false;
   }
 
-  const KIND_LABEL = {
-    direct: "vuelo directo",
-    ground_only: "solo tren",
-    ground_air: "tren → vuelo",
-    air_ground: "vuelo → tren",
-    ground_air_ground: "tren → vuelo → tren",
-  };
+  function mode(g) {
+    return g.mode === "bus" ? "bus" : "tren";
+  }
+
+  function kindLabel(opt) {
+    if (!opt.ground) return "vuelo directo";
+    const first = mode(opt.ground);
+    if (opt.pattern === "ground_only") return "solo " + first;
+    if (opt.pattern === "ground_air") return first + " → vuelo";
+    if (opt.pattern === "air_ground") return "vuelo → " + first;
+    return first + " → vuelo → " + mode(opt.ground2);
+  }
+
+  function shopLabel(g, suffix) {
+    return mode(g) + suffix + (g.mode === "bus" ? " en Alsa ↗" : " en Renfe ↗");
+  }
 
   function optionRow(opt, isBest) {
     const li = document.createElement("li");
@@ -277,7 +286,7 @@ personal no oficial.</footer>
     total.className = "total" + (isBest ? " best" : "");
     total.append(euro(opt.total_eur));
     const kind = document.createElement("small");
-    kind.textContent = KIND_LABEL[opt.pattern] || opt.pattern;
+    kind.textContent = kindLabel(opt);
     total.append(kind);
 
     const legs = document.createElement("div");
@@ -301,9 +310,9 @@ personal no oficial.</footer>
 
     const links = document.createElement("div");
     links.className = "links";
-    if (opt.ground) links.appendChild(link(opt.ground.shop_url, "tren en Renfe ↗"));
+    if (opt.ground) links.appendChild(link(opt.ground.shop_url, shopLabel(opt.ground, "")));
     if (opt.air) links.appendChild(link(opt.air.booking_url, "vuelo en ryanair.com ↗"));
-    if (opt.ground2) links.appendChild(link(opt.ground2.shop_url, "tren 2 en Renfe ↗"));
+    if (opt.ground2) links.appendChild(link(opt.ground2.shop_url, shopLabel(opt.ground2, " 2")));
     legs.appendChild(links);
 
     li.append(total, legs);
@@ -327,7 +336,7 @@ personal no oficial.</footer>
 
   function trainText(g) {
     return {
-      main: "tren " + g.from_city + "→" + g.to_city + " " + hm(g.departure) + "→" + hm(g.arrival)
+      main: mode(g) + " " + g.from_city + "→" + g.to_city + " " + hm(g.departure) + "→" + hm(g.arrival)
         + dayAfter(g.departure, g.arrival) + " · " + euro(g.price_eur),
       meta: g.service,
     };

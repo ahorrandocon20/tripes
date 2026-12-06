@@ -53,7 +53,7 @@ def plan(
         None, "--return", "-r", help="Fecha de llegada de la vuelta YYYY-MM-DD: ida y vuelta en una ejecución"
     ),
     margin_minutes: int = typer.Option(
-        150, "--margin", help="Colchón mínimo en minutos entre vuelo y tren"
+        150, "--margin", help="Colchón mínimo en minutos entre vuelo y tren o bus"
     ),
     via: list[str] = typer.Option(
         [], "--via", help="Ciudad/IATA candidato extra fuera del radio (repetible)"
@@ -131,7 +131,7 @@ def _open_links(payload: dict, open_rank: int | None) -> None:
 
 
 def _leg_line(text: str, price: float) -> Text:
-    """Una pieza del viaje (tren o vuelo) con su precio destacado."""
+    """Una pieza del viaje (tren, bus o vuelo) con su precio destacado."""
     line = Text(text)
     line.append(f"{price:.2f} €", "bold")
     return line
@@ -157,12 +157,12 @@ def _option_lines(opt: dict, links: bool = False) -> list[Text]:
                 air["price_eur"],
             )
         ]
-        lines[0].append(" · sin tren", "dim")
+        lines[0].append(" · sin tren ni bus", "dim")
     elif opt["pattern"] == "ground_only":
         ground = opt["ground"]
         lines = [
             _leg_line(
-                f"tren {ground['from_city']}→{ground['to_city']} {ground['service']}"
+                f"{_mode(ground)} {ground['from_city']}→{ground['to_city']} {ground['service']}"
                 f" {_hm(ground['departure'])}→{_hm(ground['arrival'])} · ",
                 ground["price_eur"],
             )
@@ -173,7 +173,7 @@ def _option_lines(opt: dict, links: bool = False) -> list[Text]:
         transfer = opt["transfer"]
         lines = [
             _leg_line(
-                f"tren {ground['from_city']}→{ground['to_city']} {ground['service']}"
+                f"{_mode(ground)} {ground['from_city']}→{ground['to_city']} {ground['service']}"
                 f" {_hm(ground['departure'])}→{_hm(ground['arrival'])} · ",
                 ground["price_eur"],
             ),
@@ -205,7 +205,7 @@ def _option_lines(opt: dict, links: bool = False) -> list[Text]:
                 "dim",
             ),
             _leg_line(
-                f"tren {ground['from_city']}→{ground['to_city']} {ground['service']}"
+                f"{_mode(ground)} {ground['from_city']}→{ground['to_city']} {ground['service']}"
                 f" {_hm(ground['departure'])}→{_hm(ground['arrival'])}{when} · ",
                 ground["price_eur"],
             ),
@@ -219,7 +219,7 @@ def _option_lines(opt: dict, links: bool = False) -> list[Text]:
         when = " (día siguiente)" if next_day else ""
         lines = [
             _leg_line(
-                f"tren {ground['from_city']}→{ground['to_city']} {ground['service']}"
+                f"{_mode(ground)} {ground['from_city']}→{ground['to_city']} {ground['service']}"
                 f" {_hm(ground['departure'])}→{_hm(ground['arrival'])} · ",
                 ground["price_eur"],
             ),
@@ -239,7 +239,7 @@ def _option_lines(opt: dict, links: bool = False) -> list[Text]:
                 "dim",
             ),
             _leg_line(
-                f"tren {ground2['from_city']}→{ground2['to_city']} {ground2['service']}"
+                f"{_mode(ground2)} {ground2['from_city']}→{ground2['to_city']} {ground2['service']}"
                 f" {_hm(ground2['departure'])}→{_hm(ground2['arrival'])}{when} · ",
                 ground2["price_eur"],
             ),
@@ -248,24 +248,29 @@ def _option_lines(opt: dict, links: bool = False) -> list[Text]:
         lines.append(Text("aviso: self-transfer (billetes separados)", "yellow"))
     if links:
         if opt["ground"]:
-            lines.append(_link_line("comprar tren: ", opt["ground"]["shop_url"]))
+            lines.append(_link_line(f"comprar {_mode(opt['ground'])}: ", opt["ground"]["shop_url"]))
         if air and air["booking_url"]:
             lines.append(_link_line("comprar vuelo: ", air["booking_url"]))
         if opt.get("ground2") and opt["ground2"]["shop_url"]:
-            lines.append(_link_line("comprar tren 2: ", opt["ground2"]["shop_url"]))
+            lines.append(_link_line(f"comprar {_mode(opt['ground2'])} 2: ", opt["ground2"]["shop_url"]))
     return lines
 
 
+def _mode(ground: dict) -> str:
+    return "bus" if ground.get("mode") == "bus" else "tren"
+
+
 def _kind(opt: dict) -> str:
-    if opt["pattern"] == "ground_only":
-        return "solo tren"
     if opt["ground"] is None:
-        return "sin tren"
+        return "sin tren ni bus"
+    first = _mode(opt["ground"])
+    if opt["pattern"] == "ground_only":
+        return f"solo {first}"
     if opt["pattern"] == "ground_air":
-        return "tren → vuelo"
+        return f"{first} → vuelo"
     if opt["pattern"] == "air_ground":
-        return "vuelo → tren"
-    return "tren → vuelo → tren"
+        return f"vuelo → {first}"
+    return f"{first} → vuelo → {_mode(opt['ground2'])}"
 
 
 def _panel_title(rank: int, total: float, detail: str) -> Text:
@@ -324,7 +329,7 @@ def _print_round_text(payload: dict, links: bool) -> None:
             )
         if leg["ground_empty"]:
             console.print(
-                Text(f"{leg_label}: sin trenes con tarifa en {'; '.join(leg['ground_empty'])}", "dim")
+                Text(f"{leg_label}: sin trenes ni buses con tarifa en {'; '.join(leg['ground_empty'])}", "dim")
             )
     if not payload["options"]:
         console.print("sin viajes posibles: alguna de las dos patas no tiene combinaciones.")

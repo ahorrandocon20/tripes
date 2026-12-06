@@ -1,4 +1,4 @@
-"""Caché en disco de búsquedas: Ryanair y Renfe no agradecen peticiones repetidas."""
+"""Caché en disco de búsquedas: Ryanair, Renfe y Alsa no agradecen peticiones repetidas."""
 
 from __future__ import annotations
 
@@ -6,16 +6,20 @@ import hashlib
 import json
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
 
 DEFAULT_TTL_SECONDS = 6 * 3600
+# tren y bus se buscan en paralelo: leer y reescribir el fichero no puede solaparse
+_LOCK = threading.Lock()
 
 
 def lookup(kind: str, args: tuple, ttl: int = DEFAULT_TTL_SECONDS) -> Any | None:
     """Devuelve el valor cacheado si existe y no ha caducado; None si hay que buscar."""
-    entry = _load().get(_key(kind, args))
+    with _LOCK:
+        entry = _load().get(_key(kind, args))
     if entry is None:
         return None
     if time.time() - entry.get("t", 0) > ttl:
@@ -24,6 +28,11 @@ def lookup(kind: str, args: tuple, ttl: int = DEFAULT_TTL_SECONDS) -> Any | None
 
 
 def store(kind: str, args: tuple, value: Any) -> None:
+    with _LOCK:
+        _store(kind, args, value)
+
+
+def _store(kind: str, args: tuple, value: Any) -> None:
     data = _load()
     data[_key(kind, args)] = {"t": time.time(), "v": value}
     fresh = {

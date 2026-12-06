@@ -20,6 +20,12 @@ def _cache_aislada(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
 
 
+@pytest.fixture(autouse=True)
+def _sin_alsa(monkeypatch):
+    # sin red: los tests que quieren buses lo sobrescriben
+    monkeypatch.setattr("tripes.core.search_bus", lambda *a, **k: [])
+
+
 @pytest.fixture()
 def client():
     return TestClient(web_app)
@@ -232,3 +238,112 @@ def test_solo_vale_llegar_el_dia_pedido(client, monkeypatch):
     vuelta = next(o for o in data["options"] if o["air"]["dest_iata"] == "VLC")
     # el tren de 10 € llega el 5: gana el de 25 € que llega el 4
     assert vuelta["ground"]["price_eur"] == pytest.approx(25.0)
+
+
+def _bus(price=30.0) -> GroundLeg:
+    return GroundLeg(
+        from_city="Madrid",
+        to_city="Santiago de Compostela",
+        service="Alsa Supra",
+        departure=datetime(2026, 12, 20, 7, 0, tzinfo=TZ),
+        arrival=datetime(2026, 12, 20, 12, 30, tzinfo=TZ),
+        duration_minutes=330,
+        changes=0,
+        price_eur=price,
+        shop_url="https://www.alsa.es/",
+        mode="bus",
+    )
+
+
+def _scq_flight() -> AirLeg:
+    return AirLeg(
+        origin_iata="SCQ",
+        dest_iata="TFS",
+        airline="Ryanair",
+        departure=datetime(2026, 12, 20, 18, 25, tzinfo=TZ),
+        arrival=datetime(2026, 12, 20, 20, 15, tzinfo=TZ),
+        duration_minutes=110,
+        stops=0,
+        price_eur=32.47,
+        currency="EUR",
+        booking_url="https://www.ryanair.com/",
+        self_transfer=False,
+    )
+
+
+def _solo_a_santiago(leg):
+    return lambda from_city, to_city, date: [leg] if to_city == "Santiago de Compostela" else []
+
+
+def test_bus_mas_barato_gana_al_tren(client, monkeypatch):
+    monkeypatch.setattr("tripes.core.search_flights", lambda *a, **k: [_scq_flight()])
+    monkeypatch.setattr("tripes.core.search_ground", _solo_a_santiago(_train()))
+    monkeypatch.setattr("tripes.core.search_bus", _solo_a_santiago(_bus(30.0)))
+
+    res = client.post(
+        "/api/search",
+        json={"origin": "Madrid", "destination": "Tenerife", "date": "2026-12-20"},
+    )
+    assert res.status_code == 200
+    option = res.json()["options"][0]
+    assert option["pattern"] == "ground_air"
+    assert option["ground"]["mode"] == "bus"
+    # 30 € de bus + 5 € de traslado + 32,47 € de vuelo
+    assert option["total_eur"] == pytest.approx(67.47)
+
+
+def test_alsa_caido_no_tumba_la_busqueda(client, monkeypatch):
+    def boom(*args, **kwargs):
+        raise GroundError("alsa-cli no está instalado")
+
+    monkeypatch.setattr("tripes.core.search_flights", lambda *a, **k: [_scq_flight()])
+    monkeypatch.setattr("tripes.core.search_ground", _solo_a_santiago(_train()))
+    monkeypatch.setattr("tripes.core.search_bus", boom)
+
+    res = client.post(
+        "/api/search",
+        json={"origin": "Madrid", "destination": "Tenerife", "date": "2026-12-20"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert data["options"][0]["ground"]["mode"] == "train"
+    assert data["options"][0]["total_eur"] == pytest.approx(114.37)
+    assert any("alsa-cli" in failure for failure in data["ground_unavailable"])
+
+
+def test_solo_bus_y_solo_tren_salen_por_separado(client, monkeypatch):
+    bus = GroundLeg(
+        from_city="Alicante",
+        to_city="Murcia",
+        service="Alsa Comfort",
+        departure=datetime(2026, 12, 20, 9, 0, tzinfo=TZ),
+        arrival=datetime(2026, 12, 20, 10, 10, tzinfo=TZ),
+        duration_minutes=70,
+        changes=0,
+        price_eur=3.5,
+        shop_url="https://www.alsa.es/",
+        mode="bus",
+    )
+    tren = GroundLeg(
+        from_city="Alicante",
+        to_city="Murcia",
+        service="Cercanías",
+        departure=datetime(2026, 12, 20, 9, 0, tzinfo=TZ),
+        arrival=datetime(2026, 12, 20, 10, 20, tzinfo=TZ),
+        duration_minutes=80,
+        changes=0,
+        price_eur=5.6,
+        shop_url="https://www.renfe.com/",
+    )
+    directo = ("Alicante", "Murcia")
+    monkeypatch.setattr("tripes.core.search_flights", lambda *a, **k: [])
+    monkeypatch.setattr("tripes.core.search_ground", lambda f, t, d: [tren] if (f, t) == directo else [])
+    monkeypatch.setattr("tripes.core.search_bus", lambda f, t, d: [bus] if (f, t) == directo else [])
+
+    res = client.post(
+        "/api/search",
+        json={"origin": "Alicante", "destination": "Murcia", "date": "2026-12-20"},
+    )
+    assert res.status_code == 200
+    solos = [o for o in res.json()["options"] if o["pattern"] == "ground_only"]
+    assert [(o["ground"]["mode"], o["total_eur"]) for o in solos] == [("bus", 3.5), ("train", 5.6)]
