@@ -1,4 +1,4 @@
-"""Caché en disco de búsquedas: Ryanair, Renfe y Alsa no agradecen peticiones repetidas."""
+"""Caché en disco de búsquedas: Ryanair, Vueling, Renfe y Alsa no agradecen peticiones repetidas."""
 
 from __future__ import annotations
 

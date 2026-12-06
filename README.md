@@ -1,6 +1,6 @@
 # tripes
 
-Encuentra la combinación más barata de **tren (Renfe) o bus (Alsa) + vuelo** para ir de una ciudad española a otra.
+Encuentra la combinación más barata de **tren (Renfe) o bus (Alsa) + vuelo (Ryanair o Vueling)** para ir de una ciudad española a otra.
 
 Si sales de Alicante hacia Tenerife y el vuelo más barato sale de Santiago de Compostela, tripes comprueba el tren Alicante→Santiago, le suma el traslado estación→aeropuerto y el vuelo, y compara el total contra el vuelo directo desde Alicante.
 
@@ -8,9 +8,11 @@ Si sales de Alicante hacia Tenerife y el vuelo más barato sale de Santiago de C
 
 1. Resuelve origen y destino a aeropuertos con `src/tripes/data/airports_es.csv` (una ciudad puede tener varios: Tenerife = TFN + TFS).
 2. Toma como alternativos todos los aeropuertos con estación de tren, sin límite de distancia, en los **dos** extremos: salidas (patrón tren→vuelo) y llegadas (patrón vuelo→tren).
-3. Pide los vuelos al buscador público de Ryanair (su endpoint `farfnd`, sin API key): una llamada por aeropuerto de salida devuelve la tarifa más barata por destino. Sus resultados deciden qué trenes merece buscar.
-4. Busca el tren y el bus directos y, de la ciudad con el vuelo más barato a la más cara, sus trenes con [renfe-cli](https://github.com/luisgonzaleznf/renfe-cli) (1 búsqueda/s por máquina) y sus buses con [alsa-cli](https://github.com/ahorrandocon20/alsa-cli), los dos a la vez y con caché de 6 h. En cada tramo gana el más barato que encaje con el vuelo. Si solo el vuelo de una ciudad ya cuesta más que la última opción del top, su tren y su bus no se consultan: no podrían entrar. Alsa se consulta por ID de estación (`src/tripes/data/alsa_stations.csv`); una ciudad sin estación ahí no tiene buses.
-5. Casa trenes o buses y vuelos con un colchón (`--margin`, default 150 min) + traslado estación⇄aeropuerto, ordena por precio total y muestra lo más barato.
+3. Pide los vuelos en tres llamadas: A (origen y salidas alternativas → destino), B (origen → llegadas alternativas) y C (salidas alternativas → llegadas alternativas). Sus resultados deciden qué trenes merece buscar.
+   - **Ryanair** (su endpoint público `farfnd`, sin API key) entra en las tres: una petición por aeropuerto de salida devuelve la tarifa más barata por destino.
+   - **Vueling** ([vueling-cli](https://github.com/ahorrandocon20/vueling-cli)) entra solo en A y B: pregunta por cada par origen→destino (5 a la vez), así que en C serían cientos de pares. Devuelve todos sus vuelos directos de ese día con hora real. Si Vueling falla se avisa y la búsqueda sigue con Ryanair; si falla Ryanair, la búsqueda falla.
+4. Busca el tren y el bus directos y, de la ciudad con el vuelo más barato a la más cara, sus trenes con [renfe-cli](https://github.com/luisgonzaleznf/renfe-cli) (1 búsqueda/s por máquina) y sus buses con [alsa-cli](https://github.com/ahorrandocon20/alsa-cli), los dos a la vez. Trenes, buses y vuelos tienen caché en disco de 6 h, una por proveedor. En cada tramo gana el más barato que encaje con el vuelo. Si solo el vuelo de una ciudad ya cuesta más que la última opción del top, su tren y su bus no se consultan: no podrían entrar. Alsa se consulta por ID de estación (`src/tripes/data/alsa_stations.csv`); una ciudad sin estación ahí no tiene buses.
+5. Casa trenes o buses y vuelos con un colchón (`--margin`, default 150 min) + traslado estación⇄aeropuerto, descarta lo que no llega al destino el día pedido, ordena por precio total y muestra lo más barato.
 
 ## Instalación
 
@@ -20,6 +22,9 @@ uv tool install git+https://github.com/luisgonzaleznf/renfe-cli
 
 # alsa-cli (opcional: sin él no hay buses, solo trenes)
 uv tool install git+https://github.com/ahorrandocon20/alsa-cli
+
+# vueling-cli (opcional: sin él los vuelos son solo Ryanair)
+uv tool install git+https://github.com/ahorrandocon20/vueling-cli
 
 # tripes
 cd tripes
@@ -39,7 +44,7 @@ uv run tripes Alicante Tenerife -d 2026-12-30 --return 2027-01-04 --open 1
 
 El progreso va a stderr y el resultado a stdout, así que puedes encadenar `| jq`.
 La salida en texto va con recuadros (rich): un panel por opción, el más barato con borde verde.
-`--format json` incluye horarios completos, precios exactos y enlaces de compra (Renfe, Alsa y Ryanair).
+`--format json` incluye horarios completos, precios exactos y enlaces de compra (Renfe, Alsa, Ryanair y Vueling).
 
 ## Web
 
@@ -51,8 +56,9 @@ uv run uvicorn tripes.web:app
 La misma búsqueda del CLI en el navegador: origen, destino y fecha, y devuelve
 las opciones combinadas (vuelo directo, solo tren o bus, tren o bus→vuelo,
 vuelo→tren o bus y tren o bus→vuelo→tren o bus) con su total y enlaces de compra. Requiere el binario `renfe`
-instalado; como Renfe se consulta a 1 búsqueda/s, una búsqueda tarda de unos
-segundos a ~1 min (la caché de 6 h hace que repetirla sea instantánea).
+instalado (`alsa` y `vueling`, opcionales). Una búsqueda en frío tarda unos 20–45 s
+en la península (casi todo es Renfe, a 1 búsqueda/s) y entre segundos y ~45 s con
+islas; la caché de 6 h hace que repetirla sea instantánea.
 
 ## Supuestos y límites (v1)
 
@@ -60,12 +66,14 @@ segundos a ~1 min (la caché de 6 h hace que repetirla sea instantánea).
 - La tarifa del tren es la más barata que devuelve renfe-cli (Básico); la del bus, la más barata que devuelve alsa-cli. Solo Alsa: otras compañías de bus (Monbus, Avanza…) no se consultan.
 - El traslado estación→aeropuerto es una constante por aeropuerto (minutos + €) del CSV, no un dato en vivo.
 - La combinación es **self-transfer**: si el tren o el bus se retrasa más que el colchón, pierdes el vuelo. El colchón es tu seguro; ajústalo con `--margin`.
-- Los vuelos son **solo Ryanair** (endpoint público `farfnd`, sin API key): Vueling, Iberia y Air Europa no aparecen todavía. Si Ryanair cambia su endpoint, el tramo aéreo falla con un error claro.
-- Sin autobuses (Alsa) por ahora.
+- Los vuelos son **solo Ryanair y Vueling**, solo directos: Iberia, Air Europa, Binter y Volotea no aparecen todavía (Binter es la única a La Gomera y El Hierro). Si Ryanair cambia su endpoint, el tramo aéreo falla con un error claro.
+- Vueling no entra en tren→vuelo→tren (ver paso 3).
+- Los precios de los dos no son iguales de exactos: Ryanair da el «más barato del día» de `farfnd` y Vueling la tarifa reservable al buscar.
+- Las horas de Ryanair se tratan como hora peninsular, también en Canarias (1 h de desfase allí); las de Vueling salen de UTC y son exactas.
 
 ## Aviso
 
-Proyecto no oficial y de uso personal: sin afiliación, respaldo ni soporte de Renfe, Alsa ni ninguna aerolínea. Renfe, Alsa y Ryanair son marcas de sus respectivos propietarios; este proyecto usa los nombres solo para indicar con qué servicios funciona. Los precios mostrados son los que los proveedores publicaban en el momento de la búsqueda: confirma el precio, el equipaje y las condiciones en la web de cada proveedor antes de comprar. Cada billete se compra por separado (self-transfer): ninguna compañía protege el enlace entre tramos.
+Proyecto no oficial y de uso personal: sin afiliación, respaldo ni soporte de Renfe, Alsa ni ninguna aerolínea. Renfe, Alsa, Ryanair y Vueling son marcas de sus respectivos propietarios; este proyecto usa los nombres solo para indicar con qué servicios funciona. Los precios mostrados son los que los proveedores publicaban en el momento de la búsqueda: confirma el precio, el equipaje y las condiciones en la web de cada proveedor antes de comprar. Cada billete se compra por separado (self-transfer): ninguna compañía protege el enlace entre tramos.
 
 ## Desarrollo
 
@@ -76,8 +84,12 @@ uvx ruff check .
 
 ## Roadmap
 
-- [ ] Alsa (autobús) como segundo proveedor terrestre
+- [x] Alsa (autobús) como segundo proveedor terrestre
+- [x] Comparar la opción «solo tren» (y «solo bus») cuando ya llega al destino
+- [x] Vueling como segunda aerolínea
+- [ ] Más aerolíneas: Iberia/Air Nostrum, Binter, Air Europa, Volotea
+- [ ] Vueling en tren→vuelo→tren, podando pares con `vueling cheapest`
+- [ ] Horas de Canarias correctas en Ryanair
 - [ ] Avisar con el retraso en vivo del tren (`renfe delays`) el día del viaje
-- [ ] Fechas flexibles en el CLI (la web ya tiene ±3 días)
+- [ ] Fechas flexibles (CLI y web)
 - [ ] Traslados reales estación→aeropuerto en vez de constantes
-- [ ] Comparar la opción «solo tren» cuando el tren ya llega al destino

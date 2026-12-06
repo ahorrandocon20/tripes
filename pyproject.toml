@@ -1,7 +1,7 @@
 [project]
 name = "tripes"
 version = "0.1.0"
-description = "El buscón de chollos de viaje nacional: tren + avión al precio mínimo en España"
+description = "El buscón de chollos de viaje nacional: tren o bus + avión al precio mínimo en España"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"

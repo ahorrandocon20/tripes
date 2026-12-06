@@ -1,4 +1,4 @@
-"""Casa trenes y vuelos en los tres patrones: tren→vuelo, vuelo→tren y tren→vuelo→tren."""
+"""Casa trenes o buses y vuelos en los tres patrones: tren→vuelo, vuelo→tren y tren→vuelo→tren."""
 
 from __future__ import annotations
 

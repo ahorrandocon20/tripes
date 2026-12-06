@@ -1,7 +1,7 @@
-"""Cara web: la misma búsqueda completa del CLI (tren + vuelo) en el navegador.
+"""Cara web: la misma búsqueda completa del CLI (tren o bus + vuelo) en el navegador.
 
 Delega en `core.build_trip`, así hereda sus cinco patrones de combinación,
-la poda de trenes por suelo de precio y la caché de Renfe y Ryanair.
+la poda de trenes por suelo de precio y la caché de cada proveedor.
 """
 
 from __future__ import annotations
