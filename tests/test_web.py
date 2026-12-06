@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from tripes.air import AirError
 from tripes.models import AirLeg, GroundLeg
 from tripes.renfe import GroundError
+from tripes.vueling import VuelingError
 from tripes.web import app as web_app
 
 TZ = ZoneInfo("Europe/Madrid")
@@ -24,6 +25,12 @@ def _cache_aislada(monkeypatch, tmp_path):
 def _sin_alsa(monkeypatch):
     # sin red: los tests que quieren buses lo sobrescriben
     monkeypatch.setattr("tripes.core.search_bus", lambda *a, **k: [])
+
+
+@pytest.fixture(autouse=True)
+def _sin_vueling(monkeypatch):
+    # sin red: los tests que quieren Vueling lo sobrescriben
+    monkeypatch.setattr("tripes.core.search_vueling", lambda *a, **k: ([], []))
 
 
 @pytest.fixture()
@@ -347,3 +354,83 @@ def test_solo_bus_y_solo_tren_salen_por_separado(client, monkeypatch):
     assert res.status_code == 200
     solos = [o for o in res.json()["options"] if o["pattern"] == "ground_only"]
     assert [(o["ground"]["mode"], o["total_eur"]) for o in solos] == [("bus", 3.5), ("train", 5.6)]
+
+
+def _vy_flight(price=15.0) -> AirLeg:
+    return AirLeg(
+        origin_iata="MAD",
+        dest_iata="PMI",
+        airline="Vueling",
+        departure=datetime(2026, 12, 21, 9, 0, tzinfo=TZ),
+        arrival=datetime(2026, 12, 21, 10, 20, tzinfo=TZ),
+        duration_minutes=80,
+        stops=0,
+        price_eur=price,
+        currency="EUR",
+        booking_url="https://tickets.vueling.com/",
+        self_transfer=False,
+    )
+
+
+def test_vueling_mas_barato_gana_a_ryanair(client, monkeypatch):
+    pares = []
+
+    def fake_vueling(pairs, date):
+        pares.extend(pairs)
+        return [_vy_flight()], []
+
+    monkeypatch.setattr("tripes.core.search_flights", lambda *a, **k: [_flight()])
+    monkeypatch.setattr("tripes.core.search_ground", lambda *a, **k: [])
+    monkeypatch.setattr("tripes.core.search_vueling", fake_vueling)
+
+    res = client.post(
+        "/api/search",
+        json={"origin": "Madrid", "destination": "Mallorca", "date": "2026-12-21"},
+    )
+    assert res.status_code == 200
+    data = res.json()
+    assert ("MAD", "PMI") in pares
+    assert data["flights_found"] == 2
+    assert data["options"][0]["air"]["airline"] == "Vueling"
+    assert data["options"][0]["total_eur"] == pytest.approx(15.0)
+
+
+def test_vueling_caido_no_tumba_la_busqueda(client, monkeypatch):
+    def boom(*args, **kwargs):
+        raise VuelingError("vueling-cli no está instalado")
+
+    monkeypatch.setattr("tripes.core.search_flights", lambda *a, **k: [_flight()])
+    monkeypatch.setattr("tripes.core.search_ground", lambda *a, **k: [])
+    monkeypatch.setattr("tripes.core.search_vueling", boom)
+
+    res = client.post(
+        "/api/search",
+        json={"origin": "Madrid", "destination": "Mallorca", "date": "2026-12-21"},
+    )
+    assert res.status_code == 200
+    assert res.json()["options"][0]["air"]["airline"] == "Ryanair"
+
+
+def test_vueling_no_entra_en_tren_vuelo_tren(client, monkeypatch):
+    """Madrid→Málaga: Ryanair en las tres llamadas (A, B, C), Vueling solo en A y B."""
+    ryanair, vueling = [], []
+
+    def fake_flights(origins, dests, date):
+        ryanair.append((origins, dests))
+        return []
+
+    def fake_vueling(pairs, date):
+        vueling.append(pairs)
+        return [], []
+
+    monkeypatch.setattr("tripes.core.search_flights", fake_flights)
+    monkeypatch.setattr("tripes.core.search_ground", lambda *a, **k: [])
+    monkeypatch.setattr("tripes.core.search_vueling", fake_vueling)
+
+    res = client.post(
+        "/api/search",
+        json={"origin": "Madrid", "destination": "Málaga", "date": "2026-12-21"},
+    )
+    assert res.status_code == 200
+    assert len(ryanair) == 3
+    assert len(vueling) == 2

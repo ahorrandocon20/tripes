@@ -1,4 +1,4 @@
-"""Tramo aéreo: vuelos Ryanair (farfnd) multi-origen → multi-destino."""
+"""Tramo aéreo: vuelos Ryanair (farfnd) y Vueling (vueling-cli) multi-origen → multi-destino."""
 
 from __future__ import annotations
 
@@ -6,11 +6,13 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from tripes import vueling
 from tripes.models import AirLeg
-from tripes.ryanair import RyanFare, RyanairError, one_way_fares
+from tripes.ryanair import RyanairError, RyanFare, one_way_fares
 
 MADRID_TZ = ZoneInfo("Europe/Madrid")
 MAX_PARALLEL_ORIGINS = 6
+MAX_PARALLEL_VUELING = 5
 
 
 class AirError(RuntimeError):
@@ -45,6 +47,36 @@ def search_flights(
         raise AirError(f"el buscador de Ryanair no respondió: {e}") from e
     legs.sort(key=lambda leg: leg.price_eur)
     return legs
+
+
+def search_vueling(
+    pairs: list[tuple[str, str]], travel_date: str
+) -> tuple[list[AirLeg], list[str]]:
+    """Vuelos Vueling por par (origen, destino), ordenados por precio, y los pares fallidos.
+
+    Vueling no tiene un buscador multi-destino: cada par es una llamada. Lanza
+    VuelingError solo si fallan todos.
+    """
+    vueling.ensure_vueling_cli()
+
+    def one(pair: tuple[str, str]) -> list[AirLeg] | str:
+        try:
+            return vueling.search_flights(pair[0], pair[1], travel_date)
+        except vueling.VuelingError as e:
+            return str(e)
+
+    legs: list[AirLeg] = []
+    failed: list[str] = []
+    with ThreadPoolExecutor(max_workers=MAX_PARALLEL_VUELING) as pool:
+        for result in pool.map(one, pairs):
+            if isinstance(result, str):
+                failed.append(result)
+            else:
+                legs.extend(result)
+    if pairs and len(failed) == len(pairs):
+        raise vueling.VuelingError(f"fallaron las {len(pairs)} rutas: {failed[0]}")
+    legs.sort(key=lambda leg: leg.price_eur)
+    return legs, failed
 
 
 def booking_url(fare: RyanFare) -> str:

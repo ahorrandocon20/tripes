@@ -1,12 +1,12 @@
-"""Tests del adaptador air→Ryanair, sin red."""
+"""Tests del adaptador air→Ryanair y Vueling, sin red."""
 
 from datetime import datetime
 
 import pytest
 
-from tripes.air import _to_air_leg, search_flights
-from tripes.air import AirError
-from tripes.ryanair import RyanFare, RyanairError
+from tripes.air import AirError, _to_air_leg, search_flights, search_vueling
+from tripes.ryanair import RyanairError, RyanFare
+from tripes.vueling import VuelingError
 
 
 def _fare(origin="MAD", dest="PMI", price=30.0) -> RyanFare:
@@ -73,3 +73,30 @@ def test_ryanair_error_se_convierte_en_air_error(monkeypatch):
     monkeypatch.setattr("tripes.air.one_way_fares", fake_one_way)
     with pytest.raises(AirError):
         search_flights(["MAD"], ["PMI"], "2026-12-19")
+
+
+def _vy(origin, dest, price):
+    return _to_air_leg(_fare(origin, dest, price))
+
+
+def test_search_vueling_ordena_y_aparta_los_pares_fallidos(monkeypatch):
+    def fake_search(origin, dest, date):
+        if dest == "TFN":
+            raise VuelingError("timeout")
+        return [_vy(origin, dest, 50.0 if origin == "MAD" else 20.0)]
+
+    monkeypatch.setattr("tripes.air.vueling.ensure_vueling_cli", lambda: None)
+    monkeypatch.setattr("tripes.air.vueling.search_flights", fake_search)
+    legs, failed = search_vueling([("MAD", "PMI"), ("BCN", "PMI"), ("MAD", "TFN")], "2026-12-19")
+    assert [leg.price_eur for leg in legs] == [20.0, 50.0]
+    assert failed == ["timeout"]
+
+
+def test_search_vueling_todos_fallidos_es_error(monkeypatch):
+    def boom(*args):
+        raise VuelingError("auth rechazada")
+
+    monkeypatch.setattr("tripes.air.vueling.ensure_vueling_cli", lambda: None)
+    monkeypatch.setattr("tripes.air.vueling.search_flights", boom)
+    with pytest.raises(VuelingError):
+        search_vueling([("MAD", "PMI")], "2026-12-19")

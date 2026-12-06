@@ -173,12 +173,12 @@
     <ol id="options"></ol>
   </section>
 
-  <p class="coverage">Los vuelos son <strong>solo Ryanair</strong> (buscador público
-  de tarifas). Vueling, Iberia y Air Europa entrarán cuando se conecten más
-  fuentes; mientras, sus rutas no aparecen.</p>
+  <p class="coverage">Los vuelos son <strong>solo Ryanair y Vueling</strong>; Vueling
+  solo entra en vuelo directo, tren→vuelo y vuelo→tren. Iberia y Air Europa entrarán
+  cuando se conecten más fuentes; mientras, sus rutas no aparecen.</p>
 </main>
 
-<footer>Los precios son los que Renfe y ryanair.com publicaban en el momento de la
+<footer>Los precios son los que Renfe, Alsa, ryanair.com y vueling.com publicaban en el momento de la
 búsqueda: confírmalos allí antes de comprar. Cada billete va por separado
 (self-transfer): ninguna compañía protege el enlace entre tramos. Proyecto
 personal no oficial.</footer>
@@ -239,7 +239,7 @@ personal no oficial.</footer>
   function render(data) {
     const notes = [];
     if (data.flights_found === 0) {
-      notes.push("Sin vuelos de Ryanair en esta búsqueda: abajo solo hay trenes y buses.");
+      notes.push("Sin vuelos de Ryanair ni Vueling en esta búsqueda: abajo solo hay trenes y buses.");
     }
     if (data.ground_unavailable && data.ground_unavailable.length) {
       notes.push("Tramo terrestre fallido en: " + data.ground_unavailable.join("; ") + ".");
@@ -311,7 +311,7 @@ personal no oficial.</footer>
     const links = document.createElement("div");
     links.className = "links";
     if (opt.ground) links.appendChild(link(opt.ground.shop_url, shopLabel(opt.ground, "")));
-    if (opt.air) links.appendChild(link(opt.air.booking_url, "vuelo en ryanair.com ↗"));
+    if (opt.air) links.appendChild(link(opt.air.booking_url, "vuelo en " + opt.air.airline + " ↗"));
     if (opt.ground2) links.appendChild(link(opt.ground2.shop_url, shopLabel(opt.ground2, " 2")));
     legs.appendChild(links);
 

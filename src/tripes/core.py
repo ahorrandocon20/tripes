@@ -2,7 +2,7 @@
 
 Este módulo no sabe nada de typer ni rich: recibe cadenas, lanza ValueError
 (fechas), GeoError (lugares) y AirError (vuelos), y devuelve el
-payload en dict. Sobre él se apoyan las caras del proyecto: CLI, MCP y web.
+payload en dict. Sobre él se apoyan las caras del proyecto: CLI y web.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 
-from tripes.air import AirError, search_flights
+from tripes.air import AirError, search_flights, search_vueling
 from tripes.alsa import search_bus
 from tripes.cache import lookup, store
 from tripes.combine import (
@@ -36,6 +36,7 @@ from tripes.geo import (
 )
 from tripes.models import AirLeg, GroundLeg, Option
 from tripes.renfe import GroundError, search_ground
+from tripes.vueling import VuelingError
 
 
 def _log(message: str) -> None:
@@ -49,7 +50,9 @@ def _check_date(value: str) -> None:
         raise ValueError(f"fecha inválida {value!r}: se espera YYYY-MM-DD") from None
 
 
-def _air_search(origins: list[str], dests: list[str], date: str, no_cache: bool) -> list[AirLeg]:
+def _air_search(
+    origins: list[str], dests: list[str], date: str, no_cache: bool, with_vueling: bool
+) -> list[AirLeg]:
     key = (",".join(origins), ",".join(dests), date)
     cached = None if no_cache else lookup("ryanair", key)
     if cached is None:
@@ -59,6 +62,33 @@ def _air_search(origins: list[str], dests: list[str], date: str, no_cache: bool)
         cached = [leg.to_dict() for leg in found]
         if not no_cache:
             store("ryanair", key, cached)
+    legs = [AirLeg.from_dict(d) for d in cached]
+    if with_vueling:
+        legs += _vueling_search(origins, dests, date, no_cache)
+        legs.sort(key=lambda leg: leg.price_eur)
+    return legs
+
+
+def _vueling_search(
+    origins: list[str], dests: list[str], date: str, no_cache: bool
+) -> list[AirLeg]:
+    """Vuelos Vueling; si Vueling falla se avisa y la búsqueda sigue con Ryanair."""
+    key = (",".join(origins), ",".join(dests), date)
+    cached = None if no_cache else lookup("vueling", key)
+    if cached is None:
+        pairs = [(o, d) for o in dict.fromkeys(origins) for d in dict.fromkeys(dests) if o != d]
+        _log(f"buscando vuelos Vueling: {len(pairs)} rutas…")
+        try:
+            found, failed = search_vueling(pairs, date)
+        except VuelingError as e:
+            _log(f"  sin vuelos Vueling: {e}")
+            return []
+        for error in failed:
+            _log(f"  ruta Vueling sin datos: {error}")
+        cached = [leg.to_dict() for leg in found]
+        # con rutas fallidas no se cachea: si no, faltarían 6 h
+        if not no_cache and not failed:
+            store("vueling", key, cached)
     return [AirLeg.from_dict(d) for d in cached]
 
 
@@ -178,7 +208,9 @@ def _search_leg(
         raise AirError("el origen no tiene aeropuertos")
     flights_a: list[AirLeg] = []
     if dest_iatas:
-        flights_a = _air_search(call_a_origins, dest_iatas, travel_date, no_cache)
+        flights_a = _air_search(
+            call_a_origins, dest_iatas, travel_date, no_cache, with_vueling=True
+        )
         _log(f"{tag}{len(flights_a)} vuelos hacia el destino")
     else:
         # destino solo-tren: no hay vuelos "hacia el destino", solo hacia
@@ -188,13 +220,14 @@ def _search_leg(
     rev_iatas = [c.iata for c, _ in rev_candidates]
     flights_b: list[AirLeg] = []
     if rev_iatas and origin_iatas:
-        flights_b = _air_search(origin_iatas, rev_iatas, travel_date, no_cache)
+        flights_b = _air_search(origin_iatas, rev_iatas, travel_date, no_cache, with_vueling=True)
         _log(f"{tag}{len(flights_b)} vuelos hacia llegadas alternativas")
 
     c_origins = [c.iata for c, _ in fwd_candidates]
     flights_c: list[AirLeg] = []
     if c_origins and rev_iatas:
-        flights_c = _air_search(c_origins, rev_iatas, travel_date, no_cache)
+        # sin Vueling: serían salidas × llegadas llamadas, inviable en frío
+        flights_c = _air_search(c_origins, rev_iatas, travel_date, no_cache, with_vueling=False)
         _log(f"{tag}{len(flights_c)} vuelos entre aeropuertos alternativos")
 
     # --- tren y bus directos primero: con los vuelos directos forman el top provisional
