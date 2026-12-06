@@ -1,5 +1,6 @@
 """Tests de la cara web con las costuras de core mockeadas, sin red."""
 
+import threading
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -108,9 +109,11 @@ def test_tren_mas_vuelo_con_total(client, monkeypatch):
     )
     assert res.status_code == 200
     data = res.json()
-    # el lado de salida incluye Santiago (SCQ), no solo los aeropuertos de Madrid
+    # una sola petición Ryanair por aeropuerto (la unión de A, B y C): el lado
+    # de salida incluye Santiago (SCQ), no solo los aeropuertos de Madrid
+    assert len(vistas) == 1
     assert "SCQ" in vistas[0][0]
-    assert set(vistas[0][1]) == {"TFN", "TFS"}
+    assert {"TFN", "TFS"} <= set(vistas[0][1])
     assert data["count"] == 1
     option = data["options"][0]
     assert option["pattern"] == "ground_air"
@@ -183,9 +186,12 @@ def test_solo_vale_llegar_el_dia_pedido(client, monkeypatch):
     fechas_tren = []
 
     def fake_flights(origins, dests, date):
-        if "ALC" in dests:
-            return [_flight(origin="TFN", dest="ALC", price=20.0)]
-        return [_flight(origin="TFN", dest="VLC", price=30.0)]
+        # una sola llamada con todos los aeropuertos: el directo a ALC y la
+        # alternativa por VLC
+        return [
+            _flight(origin="TFN", dest="ALC", price=20.0),
+            _flight(origin="TFN", dest="VLC", price=30.0),
+        ]
 
     def fake_ground(from_city, to_city, date):
         fechas_tren.append(date)
@@ -356,10 +362,10 @@ def test_solo_bus_y_solo_tren_salen_por_separado(client, monkeypatch):
     assert [(o["ground"]["mode"], o["total_eur"]) for o in solos] == [("bus", 3.5), ("train", 5.6)]
 
 
-def _vy_flight(price=15.0) -> AirLeg:
+def _vy_flight(dest="PMI", price=15.0) -> AirLeg:
     return AirLeg(
         origin_iata="MAD",
-        dest_iata="PMI",
+        dest_iata=dest,
         airline="Vueling",
         departure=datetime(2026, 12, 21, 9, 0, tzinfo=TZ),
         arrival=datetime(2026, 12, 21, 10, 20, tzinfo=TZ),
@@ -412,7 +418,7 @@ def test_vueling_caido_no_tumba_la_busqueda(client, monkeypatch):
 
 
 def test_vueling_no_entra_en_tren_vuelo_tren(client, monkeypatch):
-    """Madrid→Málaga: Ryanair en las tres llamadas (A, B, C), Vueling solo en A y B."""
+    """Madrid→Málaga: Ryanair pide una sola vez los orígenes de A, B y C; Vueling solo entra en A y B."""
     ryanair, vueling = [], []
 
     def fake_flights(origins, dests, date):
@@ -432,5 +438,47 @@ def test_vueling_no_entra_en_tren_vuelo_tren(client, monkeypatch):
         json={"origin": "Madrid", "destination": "Málaga", "date": "2026-12-21"},
     )
     assert res.status_code == 200
-    assert len(ryanair) == 3
+    # una sola llamada Ryanair, y cubre el origen directo y las alternativas
+    assert len(ryanair) == 1
+    assert "MAD" in ryanair[0][0]
+    assert "SCQ" in ryanair[0][0]
+    # Vueling sigue entrando solo en A y B, nunca en la de tren→vuelo→tren
     assert len(vueling) == 2
+
+
+def test_los_trenes_empienzan_sin_esperar_a_vueling(client, monkeypatch):
+    """El bucle de trenes arranca con los vuelos de Ryanair; cuando Vueling
+    aterriza, sus ciudades nuevas también se buscan."""
+    trenes = []
+    tren_en_marcha = threading.Event()
+
+    def fake_flights(origins, dests, date):
+        # ryanair: directo MAD→AGP y una salida alternativa SCQ→AGP
+        return [_flight(dest="AGP"), _flight(origin="SCQ", dest="AGP", price=30.0)]
+
+    def fake_vueling(pairs, date):
+        # no termina hasta que el bucle de trenes haya pedido su primera
+        # ciudad: si tripes esperara a Vueling, esto agotaría el wait y fallaría
+        assert tren_en_marcha.wait(10)
+        return [_vy_flight(dest="BIO")], []  # ciudad que solo vuela Vueling
+
+    def fake_ground(from_city, to_city, date):
+        trenes.append((from_city, to_city))
+        if (from_city, to_city) != ("Madrid", "Málaga"):
+            tren_en_marcha.set()
+        return []
+
+    monkeypatch.setattr("tripes.core.search_flights", fake_flights)
+    monkeypatch.setattr("tripes.core.search_ground", fake_ground)
+    monkeypatch.setattr("tripes.core.search_bus", lambda *a, **k: [])
+    monkeypatch.setattr("tripes.core.search_vueling", fake_vueling)
+
+    res = client.post(
+        "/api/search",
+        json={"origin": "Madrid", "destination": "Málaga", "date": "2026-12-21"},
+    )
+    assert res.status_code == 200
+    # la tanda de SCQ corrió mientras Vueling seguía en el aire
+    assert ("Madrid", "Santiago de Compostela") in trenes
+    # y la ciudad que solo vuela Vueling (BIO) se buscó tras el merge
+    assert ("Bilbao", "Málaga") in trenes

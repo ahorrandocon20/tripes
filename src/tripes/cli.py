@@ -58,7 +58,7 @@ def plan(
     via: list[str] = typer.Option(
         [], "--via", help="Ciudad/IATA candidato extra fuera del radio (repetible)"
     ),
-    top: int = typer.Option(10, "--top", help="Opciones (o viajes) a mostrar"),
+    top: int = typer.Option(3, "--top", help="Opciones (o viajes) a mostrar"),
     links: bool = typer.Option(
         False, "--links", help="Mostrar el enlace de compra de cada tramo"
     ),

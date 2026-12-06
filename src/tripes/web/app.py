@@ -19,7 +19,7 @@ from tripes.geo import GeoError, load_airports, load_train_cities, resolve_place
 
 app = FastAPI(title="tripes")
 
-TOP_OPTIONS = 10
+TOP_OPTIONS = 3
 
 
 class SearchRequest(BaseModel):

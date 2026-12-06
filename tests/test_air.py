@@ -80,23 +80,32 @@ def _vy(origin, dest, price):
 
 
 def test_search_vueling_ordena_y_aparta_los_pares_fallidos(monkeypatch):
-    def fake_search(origin, dest, date):
-        if dest == "TFN":
-            raise VuelingError("timeout")
-        return [_vy(origin, dest, 50.0 if origin == "MAD" else 20.0)]
+    vistas = []
 
-    monkeypatch.setattr("tripes.air.vueling.ensure_vueling_cli", lambda: None)
-    monkeypatch.setattr("tripes.air.vueling.search_flights", fake_search)
+    def fake_search_routes(pairs, date):
+        vistas.append((pairs, date))
+        return [_vy("BCN", "PMI", 20.0), _vy("MAD", "PMI", 50.0)], ["MAD:TFN: timeout"]
+
+    monkeypatch.setattr("tripes.air.vueling.search_routes", fake_search_routes)
     legs, failed = search_vueling([("MAD", "PMI"), ("BCN", "PMI"), ("MAD", "TFN")], "2026-12-19")
     assert [leg.price_eur for leg in legs] == [20.0, 50.0]
-    assert failed == ["timeout"]
+    assert failed == ["MAD:TFN: timeout"]
+    # todos los pares van en una sola llamada de lote
+    assert len(vistas) == 1
+    assert ("MAD", "TFN") in vistas[0][0]
 
 
 def test_search_vueling_todos_fallidos_es_error(monkeypatch):
-    def boom(*args):
-        raise VuelingError("auth rechazada")
-
-    monkeypatch.setattr("tripes.air.vueling.ensure_vueling_cli", lambda: None)
-    monkeypatch.setattr("tripes.air.vueling.search_flights", boom)
+    monkeypatch.setattr(
+        "tripes.air.vueling.search_routes", lambda pairs, date: ([], ["MAD:PMI: auth rechazada"])
+    )
     with pytest.raises(VuelingError):
         search_vueling([("MAD", "PMI")], "2026-12-19")
+
+
+def test_search_vueling_sin_pares_no_llama(monkeypatch):
+    def no_llamar(pairs, date):
+        raise AssertionError("sin pares no debería llamar a vueling")
+
+    monkeypatch.setattr("tripes.air.vueling.search_routes", no_llamar)
+    assert search_vueling([], "2026-12-19") == ([], [])

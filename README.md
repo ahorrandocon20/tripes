@@ -8,10 +8,10 @@ Si sales de Alicante hacia Tenerife y el vuelo más barato sale de Santiago de C
 
 1. Resuelve origen y destino a aeropuertos con `src/tripes/data/airports_es.csv` (una ciudad puede tener varios: Tenerife = TFN + TFS).
 2. Toma como alternativos todos los aeropuertos con estación de tren, sin límite de distancia, en los **dos** extremos: salidas (patrón tren→vuelo) y llegadas (patrón vuelo→tren).
-3. Pide los vuelos en tres llamadas: A (origen y salidas alternativas → destino), B (origen → llegadas alternativas) y C (salidas alternativas → llegadas alternativas). Sus resultados deciden qué trenes merece buscar.
+3. Pide los vuelos con una petición por aeropuerto de salida (farfnd devuelve la más barata a cada destino): la unión de orígenes de A (origen + salidas alternativas → destino), B (origen → llegadas alternativas) y C (alternativas → alternativas) se filtra por destino en cliente. Sus resultados deciden qué trenes merece buscar, y las tandas de trenes arrancan sin esperar a Vueling: sus vuelos solo pueden añadir ciudades y bajar suelos, nunca lo contrario.
    - **Ryanair** (su endpoint público `farfnd`, sin API key) entra en las tres: una petición por aeropuerto de salida devuelve la tarifa más barata por destino.
-   - **Vueling** ([vueling-cli](https://github.com/ahorrandocon20/vueling-cli)) entra solo en A y B: pregunta por cada par origen→destino (5 a la vez), así que en C serían cientos de pares. Devuelve todos sus vuelos directos de ese día con hora real. Si Vueling falla se avisa y la búsqueda sigue con Ryanair; si falla Ryanair, la búsqueda falla.
-4. Busca el tren y el bus directos y, de la ciudad con el vuelo más barato a la más cara, sus trenes con [renfe-cli](https://github.com/luisgonzaleznf/renfe-cli) (1 búsqueda/s por máquina) y sus buses con [alsa-cli](https://github.com/ahorrandocon20/alsa-cli), los dos a la vez. Trenes, buses y vuelos tienen caché en disco de 6 h, una por proveedor. En cada tramo gana el más barato que encaje con el vuelo. Si solo el vuelo de una ciudad ya cuesta más que la última opción del top, su tren y su bus no se consultan: no podrían entrar. Alsa se consulta por ID de estación (`src/tripes/data/alsa_stations.csv`); una ciudad sin estación ahí no tiene buses.
+   - **Vueling** ([vueling-cli](https://github.com/ahorrandocon20/vueling-cli)) entra solo en A y B: todas las rutas van en una sola llamada `vueling batch` (una sesión anónima y 5 rutas a la vez), así que en C serían cientos de pares. Devuelve todos sus vuelos directos de ese día con hora real. Si Vueling falla se avisa y la búsqueda sigue con Ryanair; si falla Ryanair, la búsqueda falla.
+4. Busca el tren y el bus directos y, de la ciudad con el vuelo más barato a la más cara, sus trenes con [renfe-cli](https://github.com/luisgonzaleznf/renfe-cli) y sus buses con [alsa-cli](https://github.com/ahorrandocon20/alsa-cli), en tandas de tres ciudades a la vez (renfe-cli se espacia solo a 1 búsqueda/s por máquina). Trenes, buses y vuelos tienen caché en disco de 6 h, una por proveedor y aeropuerto de salida. En cada tramo gana el más barato que encaje con el vuelo. Si solo el vuelo de una ciudad ya cuesta más que la última opción del top (`--top`, 3 por defecto), su tren y su bus no se consultan: no podrían entrar. Alsa se consulta por ID de estación (`src/tripes/data/alsa_stations.csv`); una ciudad sin estación ahí no tiene buses.
 5. Casa trenes o buses y vuelos con un colchón (`--margin`, default 150 min) + traslado estación⇄aeropuerto, descarta lo que no llega al destino el día pedido, ordena por precio total y muestra lo más barato.
 
 ## Instalación
@@ -23,7 +23,8 @@ uv tool install git+https://github.com/luisgonzaleznf/renfe-cli
 # alsa-cli (opcional: sin él no hay buses, solo trenes)
 uv tool install git+https://github.com/ahorrandocon20/alsa-cli
 
-# vueling-cli (opcional: sin él los vuelos son solo Ryanair)
+# vueling-cli (opcional: sin él los vuelos son solo Ryanair; hace falta v0.2.0+,
+# el que trae `vueling batch`)
 uv tool install git+https://github.com/ahorrandocon20/vueling-cli
 
 # tripes
@@ -56,9 +57,10 @@ uv run uvicorn tripes.web:app
 La misma búsqueda del CLI en el navegador: origen, destino y fecha, y devuelve
 las opciones combinadas (vuelo directo, solo tren o bus, tren o bus→vuelo,
 vuelo→tren o bus y tren o bus→vuelo→tren o bus) con su total y enlaces de compra. Requiere el binario `renfe`
-instalado (`alsa` y `vueling`, opcionales). Una búsqueda en frío tarda unos 20–45 s
-en la península (casi todo es Renfe, a 1 búsqueda/s) y entre segundos y ~45 s con
-islas; la caché de 6 h hace que repetirla sea instantánea.
+instalado (`alsa` y `vueling`, opcionales). Una búsqueda en frío tarda unos 10–20 s
+(casi todo es Renfe: tres ciudades a la vez, cada búsqueda espaciada a 1/s;
+Vueling corre en paralelo con las tandas); la caché de 6 h hace que repetirla
+sea instantánea.
 
 ## Supuestos y límites (v1)
 
