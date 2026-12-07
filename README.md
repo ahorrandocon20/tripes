@@ -103,3 +103,10 @@ uvx ruff check .
 - [ ] Avisar con el retraso en vivo del tren (`renfe delays`) el día del viaje
 - [ ] Fechas flexibles (CLI y web)
 - [ ] Traslados reales estación→aeropuerto en vez de constantes
+
+## Créditos
+
+- [renfe-cli](https://github.com/luisgonzaleznf/renfe-cli), de [luisgonzaleznf](https://github.com/luisgonzaleznf): todos los trenes de Renfe salen de aquí. tripes usa de momento [el fork](https://github.com/ahorrandocon20/renfe-cli) con los enlaces de compra directos a la lista de trenes, hasta que el original acepte [el cambio](https://github.com/luisgonzaleznf/renfe-cli/pull/28).
+- Proyectos propios que tripes usa como proveedores: [alsa-cli](https://github.com/ahorrandocon20/alsa-cli) (buses de Alsa) y [vueling-cli](https://github.com/ahorrandocon20/vueling-cli) (vuelos de Vueling).
+- [VT323](https://fonts.google.com/specimen/VT323), de Peter Hull (SIL Open Font License), servida con [Fontsource](https://fontsource.org): la tipografía pixelada de la web.
+- Hecho con [FastAPI](https://fastapi.tiangolo.com), [Uvicorn](https://www.uvicorn.org), [Typer](https://typer.tiangolo.com), [Rich](https://github.com/Textualize/rich), [HTTPX](https://www.python-httpx.org), [React](https://react.dev) y [Vite](https://vite.dev).
