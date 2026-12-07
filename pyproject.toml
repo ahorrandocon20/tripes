@@ -15,6 +15,7 @@ dependencies = [
 
 [project.scripts]
 tripes = "tripes.cli:main"
+tripes-web = "tripes.web.app:main"
 
 [tool.ruff.lint]
 # B008: llamar typer.Option/Argument en defaults es el patrón oficial de typer.

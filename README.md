@@ -17,8 +17,9 @@ Si sales de Alicante hacia Tenerife y el vuelo más barato sale de Santiago de C
 ## Instalación
 
 ```sh
-# renfe-cli (herramienta externa: CLI JSON de Renfe, sin cuenta ni API key)
-uv tool install git+https://github.com/luisgonzaleznf/renfe-cli
+# renfe-cli (CLI JSON de Renfe, sin cuenta ni API key). De momento, el fork con los
+# enlaces de compra directos a la lista de trenes, hasta que el original acepte el cambio
+uv tool install git+https://github.com/ahorrandocon20/renfe-cli
 
 # alsa-cli (opcional: sin él no hay buses, solo trenes)
 uv tool install git+https://github.com/ahorrandocon20/alsa-cli
@@ -49,12 +50,19 @@ La salida en texto va con recuadros (rich): un panel por opción, el más barato
 
 ## Web
 
+La web es un frontend React (en `web/`) que se compila dentro del paquete y sirve FastAPI.
+La primera vez hace falta Node y pnpm para compilarla:
+
 ```sh
-uv run uvicorn tripes.web:app
-# abre http://127.0.0.1:8000
+pnpm --dir web install
+pnpm --dir web build      # genera src/tripes/web/dist
+uv run tripes-web         # arranca en http://127.0.0.1:8000 y abre el navegador
 ```
 
-La misma búsqueda del CLI en el navegador: origen, destino y fecha, y devuelve
+Para tocar el diseño, `uv run uvicorn tripes.web:app` en una terminal y `pnpm --dir web dev`
+en otra (Vite en http://localhost:5173, que reenvía `/api` al backend).
+
+La misma búsqueda del CLI en el navegador: origen, destino, fecha y vuelta opcional, y devuelve
 las opciones combinadas (vuelo directo, solo tren o bus, tren o bus→vuelo,
 vuelo→tren o bus y tren o bus→vuelo→tren o bus) con su total y enlaces de compra. Requiere el binario `renfe`
 instalado (`alsa` y `vueling`, opcionales). Una búsqueda en frío tarda unos 10–20 s

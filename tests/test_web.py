@@ -70,7 +70,52 @@ def _train(arr=(12, 0), price=76.90) -> GroundLeg:
 
 
 def test_index_devuelve_la_pagina(client):
-    assert "tripes" in client.get("/").text
+    res = client.get("/")
+    assert res.status_code == 200
+    assert "tripes" in res.text.lower()
+
+
+def test_places_trae_aeropuertos_y_ciudades_de_tren(client):
+    places = client.get("/api/places").json()
+    by_name = {p["name"]: p for p in places}
+    assert by_name["Alicante"]["iata"] == "ALC"
+    assert by_name["Toledo"]["iata"] is None
+    assert all(isinstance(p["lat"], float) for p in places)
+
+
+def test_stream_manda_progreso_y_resultado(client, monkeypatch):
+    monkeypatch.setattr("tripes.core.search_flights", lambda *a, **k: [_flight()])
+    monkeypatch.setattr("tripes.core.search_ground", lambda *a, **k: [])
+
+    res = client.post(
+        "/api/search/stream",
+        json={"origin": "Madrid", "destination": "Mallorca", "date": "2026-12-21"},
+    )
+    assert res.status_code == 200
+    events = [block.split("\n") for block in res.text.strip().split("\n\n")]
+    names = [lines[0].removeprefix("event: ") for lines in events]
+    assert "log" in names
+    assert names[-1] == "result"
+    assert '"pattern": "direct"' in events[-1][1]
+
+
+def test_stream_valida_antes_de_abrir(client):
+    body = {"origin": "narnia", "destination": "Mallorca", "date": "2026-12-21"}
+    assert client.post("/api/search/stream", json=body).status_code == 422
+
+
+def test_stream_ryanair_caido_llega_como_evento(client, monkeypatch):
+    def boom(*args, **kwargs):
+        raise AirError("el buscador de Ryanair no respondió")
+
+    monkeypatch.setattr("tripes.core.search_flights", boom)
+    res = client.post(
+        "/api/search/stream",
+        json={"origin": "Madrid", "destination": "Mallorca", "date": "2026-12-23"},
+    )
+    assert res.status_code == 200
+    assert "event: error" in res.text
+    assert "Ryanair" in res.text
 
 
 def test_tren_mas_vuelo_con_total(client, monkeypatch):
