@@ -12,6 +12,11 @@ SHOP_MAD = "https://tickets.vueling.com/booking/flightSearch?o=BCN&d=MAD&dd=2026
 SHOP_TFN = "https://tickets.vueling.com/booking/flightSearch?o=BCN&d=TFN&dd=2026-12-20"
 
 
+@pytest.fixture(autouse=True)
+def _vueling_instalado(monkeypatch):
+    monkeypatch.setattr(vueling.shutil, "which", lambda _: "/usr/bin/vueling")
+
+
 def _flight(origin="BCN", dest="MAD", dep_utc="2026-12-20T06:00:00", arr_utc="2026-12-20T07:25:00"):
     return {
         "flight_number": "VY1000",
