@@ -1,0 +1,41 @@
+name: Bug
+description: Algo no funciona como dice el README
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happens
+    attributes:
+      label: Qué pasa
+      description: Lo que has visto, con la salida completa del error.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Cómo reproducirlo
+      description: El comando exacto o los pasos en la web, con origen, destino y fechas.
+      placeholder: uv run tripes Alicante Tenerife -d 2026-12-21 --format json
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Qué esperabas
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versión y sistema
+      description: El commit que usas (`git rev-parse --short HEAD`), tu sistema operativo y las versiones de renfe-cli, alsa-cli y vueling-cli si las tienes.
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Dónde
+      options:
+        - CLI
+        - Web
+    validations:
+      required: true

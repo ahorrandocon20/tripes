@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Reportar una vulnerabilidad de seguridad
+    url: https://github.com/ahorrandocon20/tripes/security/advisories/new
+    about: Reporta los problemas de seguridad en privado, no en una issue pública.

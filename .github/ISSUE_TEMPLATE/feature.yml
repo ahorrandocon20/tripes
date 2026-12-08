@@ -1,0 +1,22 @@
+name: Feature
+description: Propón una funcionalidad nueva o un cambio de comportamiento
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema
+      description: Qué intentas hacer y por qué hoy no se puede o es incómodo.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Propuesta
+      description: Cómo funcionaría para quien lo usa (comando, opción, campo del JSON, pantalla de la web).
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativas consideradas
