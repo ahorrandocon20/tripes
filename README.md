@@ -4,6 +4,8 @@ Encuentra la combinación más barata de **tren (Renfe) o bus (Alsa) + vuelo (Ry
 
 Si sales de Alicante hacia Tenerife y el vuelo más barato sale de Santiago de Compostela, tripes comprueba el tren Alicante→Santiago, le suma el traslado estación→aeropuerto y el vuelo, y compara el total contra el vuelo directo desde Alicante.
 
+https://github.com/user-attachments/assets/b65fb816-e0c7-4773-9ea6-17dde9c8a445
+
 ## Cómo funciona
 
 1. Resuelve origen y destino a aeropuertos con `src/tripes/data/airports_es.csv` (una ciudad puede tener varios: Tenerife = TFN + TFS).
